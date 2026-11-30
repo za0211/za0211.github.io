@@ -231,13 +231,14 @@ let openGuide = new Set();
 function renderGuide() {
   const q = $('#g-q').value.trim();
   const items = guideItems().filter((g) => !q ||
-    [g.name, g.symptom, ...g.causes, ...g.steps, state.guideNotes[g.name] || ''].join(' ').includes(q));
+    [g.name, g.symptom, ...(g.shop || []), ...g.causes, ...g.steps, state.guideNotes[g.name] || ''].join(' ').includes(q));
   $('#guide-list').innerHTML = items.length ? items.map((g) => {
     const past = pastCases(g.name);
     return `<details class="card guide-item" data-gname="${esc(g.name)}" ${openGuide.has(g.name) || (q && items.length <= 3) ? 'open' : ''}>
       <summary><span class="g-name">${esc(g.name)}</span><span class="g-count">${past.length ? `過去 ${past.length}件` : ''}</span></summary>
       <div class="guide-body">
         ${g.symptom ? `<p class="symptom">${esc(g.symptom)}</p>` : ''}
+        ${g.shop?.length ? `<div class="shopbox"><h4>うちの現場のやり方</h4><ul>${g.shop.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
         ${g.causes.length ? `<h4>主な原因</h4><ul>${g.causes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
         ${g.screens?.length ? `<h4>操作パネルで見る画面</h4><p style="margin:0">${g.screens.map(esc).join('・')}</p>` : ''}
         ${g.steps.length ? `<h4>確認・対処の順番</h4><ol>${g.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
@@ -265,6 +266,7 @@ function updateHint() {
     const past = pastCases(g.name, editingId);
     const last = past.find((e) => e.action) || past[0];
     return `<div><h4>${esc(g.name)}：確認・対処の順番</h4>
+      ${g.shop?.length ? `<p class="hint-past"><b>うちのやり方：</b>${g.shop.map(esc).join('／')}</p>` : ''}
       ${g.screens?.length ? `<p class="hint-past"><b>パネルの画面：</b>${g.screens.map(esc).join('・')}</p>` : ''}
       ${g.steps.length ? `<ol>${g.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
       ${state.guideNotes[g.name] ? `<p class="hint-past"><b>現場メモ：</b>${esc(state.guideNotes[g.name])}</p>` : ''}

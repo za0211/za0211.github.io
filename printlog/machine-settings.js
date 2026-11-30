@@ -149,7 +149,8 @@ export const MACHINE_SETTINGS = [
         title: '使っている薬液：IPA代替（湿し水添加液）',
         note: '光陽化学工業（KOYO CHEMICALS）「コーヨー湿し水添加液 AG-U2」14kg。IPA代替アルコール。TOP-ONE の IPA 自動供給装置で添加。',
         items: [
-          { label: '添加濃度の設定（要確認）', value: '未記録' },
+          { label: '水のアルコール濃度（AG-U2）', value: '3 %' },
+          { label: '両端が汚れてきたとき', value: '濃度を上げる／水を上げる' },
           { label: '労働安全衛生法 有機則／特化則', value: '非該当／非該当' },
         ],
       },

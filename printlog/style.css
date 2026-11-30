@@ -218,3 +218,5 @@ label.check input { width: auto; }
 .mat-rows .meta { font-size: .8rem; color: var(--muted); }
 .mat-rows input { text-align: right; font-variant-numeric: tabular-nums; }
 .mat-rows input.seeded { background: var(--brand-soft); }
+.shopbox { background: var(--brand-soft); border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
+.shopbox h4 { margin: 0 0 4px !important; color: var(--brand) !important; }
