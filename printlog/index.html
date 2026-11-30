@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>印刷機ログ</title>
+  <meta name="description" content="オフセット枚葉印刷機（DIAMOND V3000）の稼働記録・メンテナンス・日々の進捗を記録するノート。データはこの端末のブラウザに保存されます。">
+  <meta name="theme-color" content="#2f5d8a">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <h1 class="brand">印刷機ログ</h1>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="today" aria-selected="true">記録する</button>
+        <button role="tab" data-tab="list">履歴</button>
+        <button role="tab" data-tab="guide">対処法</button>
+        <button role="tab" data-tab="base">基本設定</button>
+        <button role="tab" data-tab="book">資料</button>
+        <button role="tab" data-tab="mat">材料</button>
+        <button role="tab" data-tab="summary">集計</button>
+        <button role="tab" data-tab="settings">設定</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 記録する -->
+    <section id="tab-today" class="tab-panel">
+      <form id="entry-form" class="card" autocomplete="off">
+        <div class="form-head">
+          <h2 id="form-title">新しい記録</h2>
+          <div class="seg" role="radiogroup" aria-label="記録の種類">
+            <label><input type="radio" name="type" value="job" checked><span>印刷作業</span></label>
+            <label><input type="radio" name="type" value="maint"><span>メンテナンス</span></label>
+            <label><input type="radio" name="type" value="trouble"><span>トラブル</span></label>
+          </div>
+        </div>
+
+        <div class="grid">
+          <label>日付<input type="date" name="date" required></label>
+          <label>印刷機<select name="machine" required></select></label>
+          <label>担当者<input type="text" name="operator" list="operators" placeholder="任意"></label>
+          <label class="span2 job-only">ジョブ名・品名<input type="text" name="job" list="jobs" placeholder="例：〇〇社 チラシ A4 両面"></label>
+          <label class="job-only">色数（表/裏）<input type="text" name="colors" list="color-opts" placeholder="例：4/4"></label>
+          <label class="span2 job-only">用紙（銘柄・斤量・寸法）<input type="text" name="paper" list="papers" placeholder="例：コート 90kg 菊半"></label>
+          <label class="job-only">刷版枚数<input type="number" name="plates" min="0" inputmode="numeric" placeholder="版替え含む"></label>
+          <label class="job-only">予定枚数（ジョブ全体）<input type="number" name="planned" min="0" inputmode="numeric" placeholder="例：10000"></label>
+          <label class="job-only">本日の印刷枚数（良品）<input type="number" name="good" min="0" inputmode="numeric"></label>
+          <label class="job-only">段取り時間（分）<input type="number" name="makeready" min="0" inputmode="numeric" placeholder="版付け〜色合わせ"></label>
+          <label class="job-only">刷り出しヤレ<input type="number" name="wasteSetup" min="0" inputmode="numeric" placeholder="色・見当合わせ"></label>
+          <label class="job-only">本刷りヤレ<input type="number" name="waste" min="0" inputmode="numeric" placeholder="本機中の損紙"></label>
+          <label>開始<input type="time" name="start"></label>
+          <label>終了<input type="time" name="end"></label>
+          <label>室温（℃）<input type="number" name="roomTemp" step="0.1" inputmode="decimal" placeholder="例：22"></label>
+          <label>湿度（%）<input type="number" name="humidity" min="0" max="100" step="1" inputmode="numeric" placeholder="例：50"></label>
+          <label class="job-only">状態
+            <select name="status">
+              <option value="doing">進行中</option>
+              <option value="done">完了</option>
+              <option value="hold">保留・中断</option>
+            </select>
+          </label>
+          <div class="span3 quick" id="quick" aria-label="よく使う項目"></div>
+          <label class="span3"><span class="lbl-issue">気づき・トラブル・対応内容</span><textarea name="note" rows="3" placeholder="例：墨の濃度調整、見当ズレ修正、ブランケット洗浄 など"></textarea></label>
+          <div id="hint" class="span3 hint" hidden></div>
+          <label class="span3 trouble-only">原因（わかった範囲で）<textarea name="cause" rows="2" placeholder="例：湿し水の電導度が上がっていた"></textarea></label>
+          <label class="span3 trouble-only">対処したこと<textarea name="action" rows="2" placeholder="例：湿し水を交換し、水を少し上げたら直った"></textarea></label>
+          <label class="trouble-only">停止時間（分）<input type="number" name="downtime" min="0" inputmode="numeric"></label>
+          <label class="trouble-only">結果
+            <select name="result">
+              <option value="solved">解決</option>
+              <option value="watch">様子見</option>
+              <option value="open">未解決（要対応）</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-actions">
+          <span id="calc" class="muted"></span>
+          <button type="button" id="cancel-edit" class="btn ghost" hidden>編集をやめる</button>
+          <button type="submit" class="btn primary" id="submit-btn">保存する</button>
+        </div>
+      </form>
+
+      <section class="card">
+        <div class="row-between">
+          <h2>今日の記録 <small id="today-label" class="muted"></small></h2>
+        </div>
+        <div id="today-stats" class="stats"></div>
+        <ul id="today-list" class="entries"></ul>
+      </section>
+
+      <section class="card">
+        <h2>進行中のジョブ</h2>
+        <div id="progress-list" class="progress-list"></div>
+      </section>
+    </section>
+
+    <!-- 履歴 -->
+    <section id="tab-list" class="tab-panel" hidden>
+      <div class="card filters">
+        <label>期間<input type="month" id="f-month"></label>
+        <label>印刷機<select id="f-machine"><option value="">すべて</option></select></label>
+        <label>種類
+          <select id="f-type">
+            <option value="">すべて</option>
+            <option value="job">印刷作業</option>
+            <option value="maint">メンテナンス</option>
+            <option value="trouble">トラブル</option>
+          </select>
+        </label>
+        <label class="grow">キーワード<input type="search" id="f-q" placeholder="ジョブ名・メモで検索"></label>
+      </div>
+      <div id="history"></div>
+    </section>
+
+    <!-- 対処法 -->
+    <section id="tab-guide" class="tab-panel" hidden>
+      <div class="card safety">
+        <strong>まず安全に</strong>
+        <ul>
+          <li>点検・清掃・紙の取り除きは、<b>機械を止めてから</b>行う</li>
+          <li>寸動・逆転は周りに声をかけ、胴やローラーに手を近づけない</li>
+          <li>わからない・繰り返すときは無理に動かさず、責任者に連絡する</li>
+        </ul>
+        <p class="muted">ここの内容はオフセット枚葉機の一般的な目安です。DIAMOND V3000 の取扱説明書、メーカー（リョービMHIグラフィックテクノロジー）の指示、社内のルールを優先してください。</p>
+      </div>
+      <div class="card filters">
+        <label class="grow">トラブルを探す<input type="search" id="g-q" placeholder="例：汚れ、ズレ、白抜け、止まる"></label>
+      </div>
+      <div id="guide-list"></div>
+      <section class="card">
+        <h2>トラブルを追加</h2>
+        <p class="muted">一覧にないトラブルを追加できます。追加した項目は記録画面のボタンにも出ます。</p>
+        <form id="custom-form" class="inline-form">
+          <input type="text" id="custom-name" placeholder="例：ローラーの異音" required>
+          <button class="btn primary" type="submit">追加</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- 基本設定 -->
+    <section id="tab-base" class="tab-panel" hidden>
+      <div class="card">
+        <h2>機械の基本設定（基準値）</h2>
+        <p class="muted">操作パネルの基本の設定値です。調子が悪いときは、まず今の値がここから変わっていないかを見比べてください。「要確認」の項目名は写真のアイコンから推測したものです。</p>
+      </div>
+      <div id="base-list"></div>
+    </section>
+
+    <!-- 資料 -->
+    <section id="tab-book" class="tab-panel" hidden>
+      <div class="card">
+        <h2 id="book-title"></h2>
+        <p class="muted" id="book-source" style="margin:0 0 6px;font-size:.85rem"></p>
+        <p class="warnline" id="book-caution"></p>
+      </div>
+      <div class="card filters">
+        <label class="grow">資料の中を探す<input type="search" id="b-q" placeholder="例：ニップ、水交え、グリス、真空車"></label>
+      </div>
+      <div id="book-list"></div>
+    </section>
+
+    <!-- 材料 -->
+    <section id="tab-mat" class="tab-panel" hidden>
+      <div class="card filters">
+        <label>月<input type="month" id="m-month"></label>
+        <label>分類<select id="m-cat"><option value="">すべて</option></select></label>
+        <label class="grow">品名で探す<input type="search" id="m-q" placeholder="例：ブラン、フィルター、パウダー"></label>
+        <label class="check"><input type="checkbox" id="m-used"> 使った材料だけ</label>
+      </div>
+      <div id="mat-summary" class="stats"></div>
+      <p id="mat-source" class="muted" style="margin:-6px 0 12px;font-size:.85rem"></p>
+      <div id="mat-list"></div>
+      <section class="card">
+        <div class="btn-row"><button class="btn" id="mat-csv">この月の使用数をCSVで書き出す</button></div>
+        <p class="muted" style="font-size:.8rem;margin:10px 0 0" id="mat-legend"></p>
+      </section>
+    </section>
+
+    <!-- 集計 -->
+    <section id="tab-summary" class="tab-panel" hidden>
+      <div class="card filters">
+        <label>月<input type="month" id="s-month"></label>
+      </div>
+      <div id="summary-stats" class="stats"></div>
+      <section class="card">
+        <h2>日別の印刷枚数</h2>
+        <div id="daily-chart" class="chart"></div>
+      </section>
+      <section class="card">
+        <h2>印刷機ごと</h2>
+        <div class="table-wrap"><table id="machine-table"></table></div>
+      </section>
+    </section>
+
+    <!-- 設定 -->
+    <section id="tab-settings" class="tab-panel" hidden>
+      <section class="card">
+        <h2>印刷機の登録</h2>
+        <p class="muted">記録で選べる印刷機の一覧です。号機名や型式を登録してください。</p>
+        <ul id="machine-list" class="chips"></ul>
+        <form id="machine-form" class="inline-form">
+          <input type="text" id="machine-name" placeholder="例：DIAMOND V3000 2号機" required>
+          <button class="btn primary" type="submit">追加</button>
+        </form>
+      </section>
+      <section class="card">
+        <h2>バックアップ</h2>
+        <p class="muted">記録はこの端末のブラウザの中だけに保存されます。ブラウザのデータ消去や機種変更で消えてしまうので、ときどき書き出して保存してください。</p>
+        <div class="btn-row">
+          <button class="btn" id="export-csv">CSVで書き出す（Excel用）</button>
+          <button class="btn" id="export-json">バックアップを書き出す</button>
+          <label class="btn">バックアップを読み込む<input type="file" id="import-json" accept=".json,application/json" hidden></label>
+        </div>
+        <p id="backup-msg" class="muted" role="status"></p>
+      </section>
+    </section>
+  </main>
+
+  <datalist id="operators"></datalist>
+  <datalist id="jobs"></datalist>
+  <datalist id="papers"></datalist>
+  <datalist id="color-opts">
+    <option value="1/0"><option value="1/1"><option value="2/0"><option value="2/2"><option value="4/0"><option value="4/1"><option value="4/4"><option value="5/0"><option value="5/5">
+  </datalist>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
