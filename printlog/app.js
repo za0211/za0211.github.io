@@ -238,6 +238,7 @@ function renderGuide() {
       <div class="guide-body">
         ${g.symptom ? `<p class="symptom">${esc(g.symptom)}</p>` : ''}
         ${g.causes.length ? `<h4>主な原因</h4><ul>${g.causes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+        ${g.screens?.length ? `<h4>操作パネルで見る画面</h4><p style="margin:0">${g.screens.map(esc).join('・')}</p>` : ''}
         ${g.steps.length ? `<h4>確認・対処の順番</h4><ol>${g.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
         <h4>うちの現場のメモ（機械ごとのコツ・連絡先など）</h4>
         <textarea rows="3" data-gnote="${esc(g.name)}" placeholder="例：2号機は湿し水の温度が上がりやすい。メーカー窓口 03-xxxx-xxxx">${esc(state.guideNotes[g.name] || '')}</textarea>
@@ -263,6 +264,7 @@ function updateHint() {
     const past = pastCases(g.name, editingId);
     const last = past.find((e) => e.action) || past[0];
     return `<div><h4>${esc(g.name)}：確認・対処の順番</h4>
+      ${g.screens?.length ? `<p class="hint-past"><b>パネルの画面：</b>${g.screens.map(esc).join('・')}</p>` : ''}
       ${g.steps.length ? `<ol>${g.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
       ${state.guideNotes[g.name] ? `<p class="hint-past"><b>現場メモ：</b>${esc(state.guideNotes[g.name])}</p>` : ''}
       ${last ? `<p class="hint-past"><b>前回（${dayLabel(last.date)}・${esc(last.machine)}）：</b>${esc(last.action || last.cause || last.note)}</p>` : ''}
@@ -277,7 +279,10 @@ function renderBase() {
     <div class="table-wrap"><table class="base-table"><tbody>${sc.items.map((it) =>
       `<tr><td>${esc(it.label).replace('要確認', '<span class="tbc">要確認</span>')}</td><td>${esc(it.value)}</td></tr>`).join('')}</tbody></table></div>
     ${sc.counters ? `<p class="muted" style="margin:8px 0 0;font-size:.8rem">${esc(sc.counters)}</p>` : ''}
-  </section>`).join('')).join('');
+  </section>`).join('') + (m.menu ? `<section class="card">
+    <h2>${esc(m.machine)}　${esc(m.panel)}<br><small class="muted">${esc(m.menu.title)}</small></h2>
+    <ul class="chips">${m.menu.items.map((x) => `<li style="padding:4px 12px">${esc(x)}</li>`).join('')}</ul>
+  </section>` : '')).join('');
 }
 function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); renderBase(); }
 
