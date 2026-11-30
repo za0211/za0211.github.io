@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>印刷機ログ</title>
+  <meta name="description" content="印刷機の稼働記録・メンテナンス・日々の進捗を記録するノート。データはこの端末のブラウザに保存されます。">
+  <meta name="theme-color" content="#2f5d8a">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <h1 class="brand">印刷機ログ</h1>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="today" aria-selected="true">記録する</button>
+        <button role="tab" data-tab="list">履歴</button>
+        <button role="tab" data-tab="summary">集計</button>
+        <button role="tab" data-tab="settings">設定</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- 記録する -->
+    <section id="tab-today" class="tab-panel">
+      <form id="entry-form" class="card" autocomplete="off">
+        <div class="form-head">
+          <h2 id="form-title">新しい記録</h2>
+          <div class="seg" role="radiogroup" aria-label="記録の種類">
+            <label><input type="radio" name="type" value="job" checked><span>印刷作業</span></label>
+            <label><input type="radio" name="type" value="maint"><span>メンテナンス</span></label>
+            <label><input type="radio" name="type" value="trouble"><span>トラブル</span></label>
+          </div>
+        </div>
+
+        <div class="grid">
+          <label>日付<input type="date" name="date" required></label>
+          <label>印刷機<select name="machine" required></select></label>
+          <label>担当者<input type="text" name="operator" list="operators" placeholder="任意"></label>
+          <label class="span2 job-only">ジョブ名・品名<input type="text" name="job" list="jobs" placeholder="例：〇〇社 チラシ A4 両面"></label>
+          <label class="job-only">予定枚数（ジョブ全体）<input type="number" name="planned" min="0" inputmode="numeric" placeholder="例：10000"></label>
+          <label class="job-only">本日の印刷枚数（良品）<input type="number" name="good" min="0" inputmode="numeric"></label>
+          <label class="job-only">ヤレ（損紙）<input type="number" name="waste" min="0" inputmode="numeric"></label>
+          <label>開始<input type="time" name="start"></label>
+          <label>終了<input type="time" name="end"></label>
+          <label class="job-only">状態
+            <select name="status">
+              <option value="doing">進行中</option>
+              <option value="done">完了</option>
+              <option value="hold">保留・中断</option>
+            </select>
+          </label>
+          <label class="span3"><span class="lbl-issue">気づき・トラブル・対応内容</span><textarea name="note" rows="3" placeholder="例：版胴の汚れ清掃、インキ濃度調整、紙詰まり2回 など"></textarea></label>
+        </div>
+
+        <div class="form-actions">
+          <span id="calc" class="muted"></span>
+          <button type="button" id="cancel-edit" class="btn ghost" hidden>編集をやめる</button>
+          <button type="submit" class="btn primary" id="submit-btn">保存する</button>
+        </div>
+      </form>
+
+      <section class="card">
+        <div class="row-between">
+          <h2>今日の記録 <small id="today-label" class="muted"></small></h2>
+        </div>
+        <div id="today-stats" class="stats"></div>
+        <ul id="today-list" class="entries"></ul>
+      </section>
+
+      <section class="card">
+        <h2>進行中のジョブ</h2>
+        <div id="progress-list" class="progress-list"></div>
+      </section>
+    </section>
+
+    <!-- 履歴 -->
+    <section id="tab-list" class="tab-panel" hidden>
+      <div class="card filters">
+        <label>期間<input type="month" id="f-month"></label>
+        <label>印刷機<select id="f-machine"><option value="">すべて</option></select></label>
+        <label>種類
+          <select id="f-type">
+            <option value="">すべて</option>
+            <option value="job">印刷作業</option>
+            <option value="maint">メンテナンス</option>
+            <option value="trouble">トラブル</option>
+          </select>
+        </label>
+        <label class="grow">キーワード<input type="search" id="f-q" placeholder="ジョブ名・メモで検索"></label>
+      </div>
+      <div id="history"></div>
+    </section>
+
+    <!-- 集計 -->
+    <section id="tab-summary" class="tab-panel" hidden>
+      <div class="card filters">
+        <label>月<input type="month" id="s-month"></label>
+      </div>
+      <div id="summary-stats" class="stats"></div>
+      <section class="card">
+        <h2>日別の印刷枚数</h2>
+        <div id="daily-chart" class="chart"></div>
+      </section>
+      <section class="card">
+        <h2>印刷機ごと</h2>
+        <div class="table-wrap"><table id="machine-table"></table></div>
+      </section>
+    </section>
+
+    <!-- 設定 -->
+    <section id="tab-settings" class="tab-panel" hidden>
+      <section class="card">
+        <h2>印刷機の登録</h2>
+        <p class="muted">記録で選べる印刷機の一覧です。号機名や型式を登録してください。</p>
+        <ul id="machine-list" class="chips"></ul>
+        <form id="machine-form" class="inline-form">
+          <input type="text" id="machine-name" placeholder="例：1号機 / ハイデル SM52" required>
+          <button class="btn primary" type="submit">追加</button>
+        </form>
+      </section>
+      <section class="card">
+        <h2>バックアップ</h2>
+        <p class="muted">記録はこの端末のブラウザの中だけに保存されます。ブラウザのデータ消去や機種変更で消えてしまうので、ときどき書き出して保存してください。</p>
+        <div class="btn-row">
+          <button class="btn" id="export-csv">CSVで書き出す（Excel用）</button>
+          <button class="btn" id="export-json">バックアップを書き出す</button>
+          <label class="btn">バックアップを読み込む<input type="file" id="import-json" accept=".json,application/json" hidden></label>
+        </div>
+        <p id="backup-msg" class="muted" role="status"></p>
+      </section>
+    </section>
+  </main>
+
+  <datalist id="operators"></datalist>
+  <datalist id="jobs"></datalist>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
