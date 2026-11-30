@@ -1,5 +1,6 @@
 // 印刷機ログ（オフセット枚葉印刷機 RMGT DIAMOND V3000 向け）— データはブラウザの localStorage に保存します（サーバー送信なし）
 import { GUIDE } from './guide.js';
+import { MACHINE_SETTINGS } from './machine-settings.js';
 
 const KEY = 'printlog.v1';
 const TYPE_LABEL = { job: '印刷作業', maint: 'メンテナンス', trouble: 'トラブル' };
@@ -269,7 +270,16 @@ function updateHint() {
   }).join('<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">');
 }
 
-function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); }
+function renderBase() {
+  $('#base-list').innerHTML = MACHINE_SETTINGS.map((m) => m.screens.map((sc) => `<section class="card">
+    <h2>${esc(m.machine)}　${esc(m.panel)}<br><small class="muted">${esc(sc.title)}（${esc(m.recorded)} 記録）</small></h2>
+    ${sc.note ? `<p class="muted" style="margin:0 0 8px;font-size:.85rem">${esc(sc.note)}</p>` : ''}
+    <div class="table-wrap"><table class="base-table"><tbody>${sc.items.map((it) =>
+      `<tr><td>${esc(it.label).replace('要確認', '<span class="tbc">要確認</span>')}</td><td>${esc(it.value)}</td></tr>`).join('')}</tbody></table></div>
+    ${sc.counters ? `<p class="muted" style="margin:8px 0 0;font-size:.8rem">${esc(sc.counters)}</p>` : ''}
+  </section>`).join('')).join('');
+}
+function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); renderBase(); }
 
 // ---------- フォーム ----------
 const form = $('#entry-form');
@@ -517,4 +527,4 @@ renderAll();
 syncType();
 let startTab = 'today';
 try { startTab = localStorage.getItem(KEY + '.tab') || 'today'; } catch {}
-showTab(['today', 'list', 'guide', 'summary', 'settings'].includes(startTab) ? startTab : 'today');
+showTab(['today', 'list', 'guide', 'base', 'summary', 'settings'].includes(startTab) ? startTab : 'today');

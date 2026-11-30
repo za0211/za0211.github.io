@@ -17,6 +17,7 @@
         <button role="tab" data-tab="today" aria-selected="true">記録する</button>
         <button role="tab" data-tab="list">履歴</button>
         <button role="tab" data-tab="guide">対処法</button>
+        <button role="tab" data-tab="base">基本設定</button>
         <button role="tab" data-tab="summary">集計</button>
         <button role="tab" data-tab="settings">設定</button>
       </nav>
@@ -135,6 +136,15 @@
           <button class="btn primary" type="submit">追加</button>
         </form>
       </section>
+    </section>
+
+    <!-- 基本設定 -->
+    <section id="tab-base" class="tab-panel" hidden>
+      <div class="card">
+        <h2>機械の基本設定（基準値）</h2>
+        <p class="muted">操作パネルの基本の設定値です。調子が悪いときは、まず今の値がここから変わっていないかを見比べてください。「要確認」の項目名は写真のアイコンから推測したものです。</p>
+      </div>
+      <div id="base-list"></div>
     </section>
 
     <!-- 集計 -->
