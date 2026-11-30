@@ -220,3 +220,10 @@ label.check input { width: auto; }
 .mat-rows input.seeded { background: var(--brand-soft); }
 .shopbox { background: var(--brand-soft); border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
 .shopbox h4 { margin: 0 0 4px !important; color: var(--brand) !important; }
+.warnline { margin: 0; font-size: .85rem; color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
+.book-sec .guide-body p { margin: 6px 0; }
+.book-sec .guide-body ol, .book-sec .guide-body ul { margin: 4px 0 8px; }
+.book-table { font-size: .85rem; }
+.book-table th, .book-table td { white-space: pre-line; text-align: left; vertical-align: top; min-width: 5em; }
+pre.diagram { overflow-x: auto; background: var(--surface-2); border-radius: 8px; padding: 10px; font-size: .78rem; line-height: 1.45; margin: 6px 0; }
+mark { background: #ffe58a; color: inherit; border-radius: 2px; }

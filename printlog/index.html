@@ -18,6 +18,7 @@
         <button role="tab" data-tab="list">履歴</button>
         <button role="tab" data-tab="guide">対処法</button>
         <button role="tab" data-tab="base">基本設定</button>
+        <button role="tab" data-tab="book">資料</button>
         <button role="tab" data-tab="mat">材料</button>
         <button role="tab" data-tab="summary">集計</button>
         <button role="tab" data-tab="settings">設定</button>
@@ -146,6 +147,19 @@
         <p class="muted">操作パネルの基本の設定値です。調子が悪いときは、まず今の値がここから変わっていないかを見比べてください。「要確認」の項目名は写真のアイコンから推測したものです。</p>
       </div>
       <div id="base-list"></div>
+    </section>
+
+    <!-- 資料 -->
+    <section id="tab-book" class="tab-panel" hidden>
+      <div class="card">
+        <h2 id="book-title"></h2>
+        <p class="muted" id="book-source" style="margin:0 0 6px;font-size:.85rem"></p>
+        <p class="warnline" id="book-caution"></p>
+      </div>
+      <div class="card filters">
+        <label class="grow">資料の中を探す<input type="search" id="b-q" placeholder="例：ニップ、水交え、グリス、真空車"></label>
+      </div>
+      <div id="book-list"></div>
     </section>
 
     <!-- 材料 -->

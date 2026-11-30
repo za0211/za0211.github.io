@@ -2,6 +2,7 @@
 import { GUIDE } from './guide.js';
 import { MACHINE_SETTINGS } from './machine-settings.js';
 import { MATERIALS, USAGE_SEED, SUPPLIERS } from './materials.js';
+import { HANDBOOK } from './handbook.js';
 
 const KEY = 'printlog.v1';
 const TYPE_LABEL = { job: '印刷作業', maint: 'メンテナンス', trouble: 'トラブル' };
@@ -11,7 +12,7 @@ const WD = ['日', '月', '火', '水', '木', '金', '土'];
 // よく使う項目（タップでメモ欄に追記）
 const QUICK = {
   job: ['色合わせ', '見当調整', '濃度調整', '版替え', '刷版リメイク', '色校正立会い'],
-  maint: ['H液・IPA残量確認', 'H液補充（アストロマーク150プラス）', 'AG-U2 補充', 'TOP-ONE 熱交換器清掃', 'IPA自動供給装置清掃', '板フィルター交換', 'H液ポンプのエアー抜き', 'ブランケット洗浄', 'ローラー洗浄', '圧胴清掃', '湿し水交換', '湿し水pH・温度確認', 'インキ壺清掃', 'グリスアップ・給油', 'ブランケット交換', 'ローラー交換・ニップ調整', 'パウダー補充', '給紙・排紙部清掃'],
+  maint: ['水交え（湿し水系統の入れ替え・清掃）', 'ニップ幅確認', 'ルブリケータ給油（毎週）', 'インキ着けローラー軸受 グリス給油（毎週）', '排紙チェーン グリスアップ', 'H液・IPA残量確認', 'H液補充（アストロマーク150プラス）', 'AG-U2 補充', 'TOP-ONE 熱交換器清掃', 'IPA自動供給装置清掃', '板フィルター交換', 'H液ポンプのエアー抜き', 'ブランケット洗浄', 'ローラー洗浄', '圧胴清掃', '湿し水交換', '湿し水pH・温度確認', 'インキ壺清掃', 'グリスアップ・給油', 'ブランケット交換', 'ローラー交換・ニップ調整', 'パウダー補充', '給紙・排紙部清掃'],
 };
 // トラブルのボタンは対処法ガイド（guide.js）＋自分で追加した項目から作る
 const troubleNames = () => [...GUIDE.map((g) => g.name), ...state.customTroubles];
@@ -289,6 +290,45 @@ function renderBase() {
     <ul class="chips">${m.menu.items.map((x) => `<li style="padding:4px 12px">${esc(x)}</li>`).join('')}</ul>
   </section>` : '')).join('');
 }
+// ---------- 資料 ----------
+const blockText = (b) => [b.text, ...(b.items || []), ...(b.head || []), ...(b.rows || []).flat()].join(' ');
+function blockHTML(b, q) {
+  const hl = (t) => {
+    const e = esc(t);
+    return q ? e.split(esc(q)).join(`<mark>${esc(q)}</mark>`) : e;
+  };
+  if (b.type === 'h') return `<h3 class="sub">${hl(b.text)}</h3>`;
+  if (b.type === 'p') return `<p>${hl(b.text)}</p>`;
+  if (b.type === 'pre') return `<pre class="diagram">${esc(b.text)}</pre>`;
+  if (b.type === 'ul' || b.type === 'ol') return `<${b.type}>${b.items.map((x) => `<li>${hl(x)}</li>`).join('')}</${b.type}>`;
+  if (b.type === 'table') {
+    const rows = q ? b.rows.filter((r) => r.join(' ').includes(q)) : b.rows;
+    return `<div class="table-wrap"><table class="book-table"><thead><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${hl(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  return '';
+}
+let openBook = new Set([0]);
+function renderBook() {
+  $('#book-title').textContent = HANDBOOK.title;
+  $('#book-source').textContent = HANDBOOK.source;
+  $('#book-caution').textContent = HANDBOOK.caution;
+  const q = $('#b-q').value.trim();
+  const secs = HANDBOOK.sections.map((sec, i) => {
+    const blocks = q ? sec.blocks.filter((b) => b.type !== 'pre' && blockText(b).includes(q)) : sec.blocks;
+    return { sec, i, blocks };
+  }).filter((x) => !q || x.blocks.length || x.sec.h.includes(q));
+  $('#book-list').innerHTML = secs.length ? secs.map(({ sec, i, blocks }) => `<details class="card guide-item book-sec" data-book="${i}" ${q || openBook.has(i) ? 'open' : ''}>
+    <summary><span class="g-name">${esc(sec.h)}</span></summary>
+    <div class="guide-body">${blocks.map((b) => blockHTML(b, q)).join('')}</div>
+  </details>`).join('') : '<div class="card empty">見つかりませんでした。</div>';
+}
+document.addEventListener('toggle', (ev) => {
+  const d = ev.target.closest?.('[data-book]');
+  if (d && !$('#b-q').value.trim()) d.open ? openBook.add(+d.dataset.book) : openBook.delete(+d.dataset.book);
+}, true);
+$('#b-q').addEventListener('input', renderBook);
+
 // ---------- 材料 ----------
 const seedOf = (month) => USAGE_SEED.find((u) => u.month === month);
 function usageOf(month, id) {
@@ -350,7 +390,7 @@ $('#mat-csv').addEventListener('click', () => {
   download(`材料使用数_${m}.csv`, '\uFEFF' + [['月', '分類', '品名', '仕様・用途', '単位', '仕入先', '使用数', '前月'].map(q).join(','), ...rows].join('\r\n'), 'text/csv');
 });
 
-function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); renderBase(); renderMaterials(); }
+function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); renderBase(); renderMaterials(); renderBook(); }
 
 // ---------- フォーム ----------
 const form = $('#entry-form');
@@ -541,6 +581,7 @@ function showTab(name) {
   if (name === 'summary') renderSummary();
   if (name === 'guide') renderGuide();
   if (name === 'mat') renderMaterials();
+  if (name === 'book') renderBook();
 }
 $$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 ['#f-month', '#f-machine', '#f-type', '#f-q'].forEach((s) => $(s).addEventListener('input', renderHistory));
@@ -600,4 +641,4 @@ renderAll();
 syncType();
 let startTab = 'today';
 try { startTab = localStorage.getItem(KEY + '.tab') || 'today'; } catch {}
-showTab(['today', 'list', 'guide', 'base', 'mat', 'summary', 'settings'].includes(startTab) ? startTab : 'today');
+showTab(['today', 'list', 'guide', 'base', 'book', 'mat', 'summary', 'settings'].includes(startTab) ? startTab : 'today');
