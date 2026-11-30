@@ -17,7 +17,21 @@ const QUICK = {
 // トラブルのボタンは対処法ガイド（guide.js）＋自分で追加した項目から作る
 const troubleNames = () => [...GUIDE.map((g) => g.name), ...state.customTroubles];
 const quickFor = (type) => (type === 'trouble' ? troubleNames() : QUICK[type]);
-const FIELDS = ['date', 'machine', 'operator', 'job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste', 'start', 'end', 'note', 'cause', 'action', 'downtime'];
+const FIELDS = ['date', 'machine', 'operator', 'job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste', 'start', 'end', 'roomTemp', 'humidity', 'note', 'cause', 'action', 'downtime'];
+// 湿し水（TOP-ONE 冷水槽）の設定温度。露点がこれより高いとローラーに結露しやすい
+const DAMP_TEMP = 10.0;
+// 露点（Magnus 式）
+function dewPoint(t, rh) {
+  if (t === '' || rh === '' || t == null || rh == null || !(+rh > 0)) return null;
+  const a = 17.62, b = 243.12, g = Math.log(+rh / 100) + (a * +t) / (b + +t);
+  return (b * g) / (a - g);
+}
+const roomText = (e) => {
+  if (e.roomTemp === '' && e.humidity === '' || (e.roomTemp == null && e.humidity == null)) return '';
+  const dp = dewPoint(e.roomTemp, e.humidity);
+  return [e.roomTemp !== '' && e.roomTemp != null && `室温 ${e.roomTemp}℃`, e.humidity !== '' && e.humidity != null && `湿度 ${e.humidity}%`,
+    dp != null && `露点 ${dp.toFixed(1)}℃${dp >= DAMP_TEMP ? '（結露しやすい）' : ''}`].filter(Boolean).join('・');
+};
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -126,7 +140,7 @@ function entryHTML(e) {
   const spec = isJob ? [e.colors && `${esc(e.colors)}色`, esc(e.paper), num(e.plates) && `刷版 ${fmt(num(e.plates))}枚`,
     num(e.makeready) && `段取り ${num(e.makeready)}分`, speed(e) && `${fmt(speed(e))}枚/時`].filter(Boolean).join('・') : '';
   const down = isTr && num(e.downtime) ? `停止 ${fmt(num(e.downtime))}分` : '';
-  const meta = [esc(e.machine), esc(e.operator), time, qty, down].filter(Boolean).join('　') + (spec ? `<br>${spec}` : '');
+  const meta = [esc(e.machine), esc(e.operator), time, qty, down, esc(roomText(e))].filter(Boolean).join('　') + (spec ? `<br>${spec}` : '');
   const trLines = isTr ? [['原因', e.cause], ['対処', e.action]].filter(([, v]) => v)
     .map(([k, v]) => `<div class="note"><b>${k}：</b>${esc(v)}</div>`).join('') : '';
   return `<li class="entry">
@@ -421,6 +435,8 @@ function updateCalc() {
       parts.push(`このジョブの累計 ${fmt(prev + g)}${plan ? ` / ${fmt(plan)}` : ''}枚`);
     }
   }
+  const dp = dewPoint(form.roomTemp.value, form.humidity.value);
+  if (dp != null) parts.push(`露点 ${dp.toFixed(1)}℃${dp >= DAMP_TEMP ? `：湿し水（${DAMP_TEMP}℃）より高く、ローラーに結露しやすい` : ''}`);
   $('#calc').textContent = parts.join('　');
 }
 form.addEventListener('input', () => { updateCalc(); updateHint(); });
@@ -461,7 +477,7 @@ form.addEventListener('submit', (ev) => {
     type: f.type, date: f.date, machine: f.machine, operator: f.operator.trim(),
     ...Object.fromEntries(['job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste']
       .map((k) => [k, f.type === 'job' ? String(f[k] ?? '').trim() : ''])),
-    status: f.type === 'job' ? f.status : '', start: f.start, end: f.end, note: f.note.trim(),
+    status: f.type === 'job' ? f.status : '', start: f.start, end: f.end, roomTemp: f.roomTemp, humidity: f.humidity, note: f.note.trim(),
     ...Object.fromEntries(['cause', 'action', 'downtime'].map((k) => [k, f.type === 'trouble' ? String(f[k] ?? '').trim() : ''])),
     result: f.type === 'trouble' ? f.result : '',
   };
@@ -595,12 +611,12 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('#export-csv').addEventListener('click', () => {
-  const head = ['日付', '種類', '印刷機', '担当者', 'ジョブ名', '色数', '用紙', '刷版枚数', '予定枚数', '良品', '段取り(分)', '刷り出しヤレ', '本刷りヤレ', 'ヤレ率(%)', '開始', '終了', '稼働(分)', '本刷り速度(枚/時)', '状態', 'メモ・症状', '原因', '対処', '停止(分)', '結果'];
+  const head = ['日付', '種類', '印刷機', '担当者', 'ジョブ名', '色数', '用紙', '刷版枚数', '予定枚数', '良品', '段取り(分)', '刷り出しヤレ', '本刷りヤレ', 'ヤレ率(%)', '開始', '終了', '稼働(分)', '本刷り速度(枚/時)', '状態', 'メモ・症状', '原因', '対処', '停止(分)', '結果', '室温(℃)', '湿度(%)', '露点(℃)'];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [...state.entries].sort(byDateAsc).map((e) => [
     e.date, TYPE_LABEL[e.type], e.machine, e.operator, e.job, e.colors, e.paper, e.plates, e.planned, e.good, e.makeready, e.wasteSetup, e.waste,
     e.type === 'job' ? wasteRate(num(e.good), wasteOf(e)).toFixed(1) : '', e.start, e.end, minutes(e) || '',
-    e.type === 'job' && speed(e) ? Math.round(speed(e)) : '', STATUS_LABEL[e.status] || '', e.note, e.cause, e.action, e.downtime, RESULT_LABEL[e.result] || '',
+    e.type === 'job' && speed(e) ? Math.round(speed(e)) : '', STATUS_LABEL[e.status] || '', e.note, e.cause, e.action, e.downtime, RESULT_LABEL[e.result] || '', e.roomTemp, e.humidity, dewPoint(e.roomTemp, e.humidity)?.toFixed(1) ?? '',
   ].map(q).join(','));
   download(`印刷機ログ_${todayStr()}.csv`, '﻿' + [head.map(q).join(','), ...rows].join('\r\n'), 'text/csv');
 });
