@@ -10,7 +10,7 @@ const WD = ['日', '月', '火', '水', '木', '金', '土'];
 // よく使う項目（タップでメモ欄に追記）
 const QUICK = {
   job: ['色合わせ', '見当調整', '濃度調整', '版替え', '刷版リメイク', '色校正立会い'],
-  maint: ['ブランケット洗浄', 'ローラー洗浄', '圧胴清掃', '湿し水交換', '湿し水pH・電導度確認', 'インキ壺清掃', 'グリスアップ・給油', 'ブランケット交換', 'ローラー交換・ニップ調整', 'パウダー補充', '給紙・排紙部清掃'],
+  maint: ['H液・IPA残量確認', 'TOP-ONE 熱交換器清掃', 'IPA自動供給装置清掃', '板フィルター交換', 'H液ポンプのエアー抜き', 'ブランケット洗浄', 'ローラー洗浄', '圧胴清掃', '湿し水交換', '湿し水pH・温度確認', 'インキ壺清掃', 'グリスアップ・給油', 'ブランケット交換', 'ローラー交換・ニップ調整', 'パウダー補充', '給紙・排紙部清掃'],
 };
 // トラブルのボタンは対処法ガイド（guide.js）＋自分で追加した項目から作る
 const troubleNames = () => [...GUIDE.map((g) => g.name), ...state.customTroubles];
@@ -279,6 +279,8 @@ function renderBase() {
     <div class="table-wrap"><table class="base-table"><tbody>${sc.items.map((it) =>
       `<tr><td>${esc(it.label).replace('要確認', '<span class="tbc">要確認</span>')}</td><td>${esc(it.value)}</td></tr>`).join('')}</tbody></table></div>
     ${sc.counters ? `<p class="muted" style="margin:8px 0 0;font-size:.8rem">${esc(sc.counters)}</p>` : ''}
+    ${sc.checklist ? `<h3 class="sub">${esc(sc.checklist.title)}</h3><ul class="checklist">${sc.checklist.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${sc.contact ? `<p class="contact">${esc(sc.contact)}</p>` : ''}
   </section>`).join('') + (m.menu ? `<section class="card">
     <h2>${esc(m.machine)}　${esc(m.panel)}<br><small class="muted">${esc(m.menu.title)}</small></h2>
     <ul class="chips">${m.menu.items.map((x) => `<li style="padding:4px 12px">${esc(x)}</li>`).join('')}</ul>

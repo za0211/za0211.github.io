@@ -203,3 +203,7 @@ form:not(.is-trouble) .trouble-only { display: none; }
 .base-table td { white-space: normal; vertical-align: top; }
 .base-table td:last-child { font-weight: 700; font-size: 1rem; min-width: 7em; }
 .tbc { font-size: .7rem; color: var(--warn); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+h3.sub { font-size: .9rem; margin: 16px 0 6px; }
+.checklist { margin: 0; padding-left: 1.3em; font-size: .9rem; }
+.checklist li { margin: 4px 0; }
+.contact { margin: 12px 0 0; font-size: .85rem; background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
