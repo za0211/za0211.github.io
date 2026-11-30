@@ -1,15 +1,20 @@
-// 印刷機ログ（オフセット印刷機向け）— データはブラウザの localStorage に保存します（サーバー送信なし）
+// 印刷機ログ（オフセット枚葉印刷機 RMGT DIAMOND V3000 向け）— データはブラウザの localStorage に保存します（サーバー送信なし）
+import { GUIDE } from './guide.js';
+
 const KEY = 'printlog.v1';
 const TYPE_LABEL = { job: '印刷作業', maint: 'メンテナンス', trouble: 'トラブル' };
 const STATUS_LABEL = { doing: '進行中', done: '完了', hold: '保留・中断' };
+const RESULT_LABEL = { solved: '解決', watch: '様子見', open: '未解決' };
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 // よく使う項目（タップでメモ欄に追記）
 const QUICK = {
   job: ['色合わせ', '見当調整', '濃度調整', '版替え', '刷版リメイク', '色校正立会い'],
   maint: ['ブランケット洗浄', 'ローラー洗浄', '圧胴清掃', '湿し水交換', '湿し水pH・電導度確認', 'インキ壺清掃', 'グリスアップ・給油', 'ブランケット交換', 'ローラー交換・ニップ調整', 'パウダー補充', '給紙・排紙部清掃'],
-  trouble: ['見当ズレ', '色ムラ', '地汚れ', '裏移り', 'ダブリ', 'ヒッキー', 'ピンホール', '版飛び', '水負け・乳化', '紙詰まり', '二枚差し', 'シワ・折れ', '機械停止'],
 };
-const FIELDS = ['date', 'machine', 'operator', 'job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste', 'start', 'end', 'note'];
+// トラブルのボタンは対処法ガイド（guide.js）＋自分で追加した項目から作る
+const troubleNames = () => [...GUIDE.map((g) => g.name), ...state.customTroubles];
+const quickFor = (type) => (type === 'trouble' ? troubleNames() : QUICK[type]);
+const FIELDS = ['date', 'machine', 'operator', 'job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste', 'start', 'end', 'note', 'cause', 'action', 'downtime'];
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -25,9 +30,9 @@ let state = load();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && Array.isArray(s.entries)) return { machines: s.machines || [], entries: s.entries };
+    if (s && Array.isArray(s.entries)) return { machines: s.machines || [], entries: s.entries, guideNotes: s.guideNotes || {}, customTroubles: s.customTroubles || [] };
   } catch {}
-  return { machines: ['1号機'], entries: [] };
+  return { machines: ['DIAMOND V3000'], entries: [], guideNotes: {}, customTroubles: [] };
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
@@ -70,6 +75,7 @@ function totals(list) {
     good, waste, wasteSetup, mins, makeready, plates, rate: wasteRate(good, waste),
     speed: runMins ? (runSheets / runMins) * 60 : 0,
     trouble: list.filter((e) => e.type === 'trouble').length, count: list.length,
+    downtime: list.filter((e) => e.type === 'trouble').reduce((a, e) => a + num(e.downtime), 0),
   };
 }
 // ジョブ名ごとの累計（予定枚数は最新の入力値を採用）
@@ -90,6 +96,12 @@ function jobProgress() {
 const byDateAsc = (a, b) => (a.date + (a.start || '') + a.created).localeCompare(b.date + (b.start || '') + b.created);
 const byDateDesc = (a, b) => byDateAsc(b, a);
 
+// トラブル記録に含まれるトラブル名（症状・原因・対処の文中から探す）
+const troubleText = (e) => [e.note, e.cause, e.action].join(' ');
+const tagsOf = (e) => troubleNames().filter((n) => troubleText(e).includes(n));
+const pastCases = (name, exceptId) => state.entries
+  .filter((e) => e.type === 'trouble' && e.id !== exceptId && troubleText(e).includes(name)).sort(byDateDesc);
+
 // ---------- 表示 ----------
 function statCards(t) {
   return [
@@ -98,24 +110,28 @@ function statCards(t) {
     ['稼働時間', t.mins ? `${Math.floor(t.mins / 60)}<small>時間</small>${t.mins % 60}` : '0', '分'],
     ['段取り', t.makeready, `分 / 刷版 ${fmt(t.plates)}枚`],
     ['本刷り速度', fmt(t.speed), '枚/時'],
-    ['トラブル', t.trouble, '件'],
+    ['トラブル', t.trouble, `件${t.downtime ? ` / 停止 ${fmt(t.downtime)}分` : ''}`],
   ].map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('');
 }
 function entryHTML(e) {
   const isJob = e.type === 'job';
-  const title = isJob ? (e.job || '（ジョブ名なし）') : TYPE_LABEL[e.type];
+  const isTr = e.type === 'trouble';
+  const title = isJob ? (e.job || '（ジョブ名なし）') : isTr ? (tagsOf(e).join('・') || 'トラブル') : TYPE_LABEL[e.type];
   const time = e.start || e.end ? `${e.start || '?'}〜${e.end || '?'}（${hm(minutes(e))}）` : '';
   const qty = isJob && (e.good || wasteOf(e))
     ? `良品 ${fmt(num(e.good))}枚・ヤレ ${fmt(wasteOf(e))}枚${num(e.wasteSetup) ? `（刷り出し ${fmt(num(e.wasteSetup))}）` : ''}` : '';
   const spec = isJob ? [e.colors && `${esc(e.colors)}色`, esc(e.paper), num(e.plates) && `刷版 ${fmt(num(e.plates))}枚`,
     num(e.makeready) && `段取り ${num(e.makeready)}分`, speed(e) && `${fmt(speed(e))}枚/時`].filter(Boolean).join('・') : '';
-  const meta = [esc(e.machine), esc(e.operator), time, qty].filter(Boolean).join('　') + (spec ? `<br>${spec}` : '');
+  const down = isTr && num(e.downtime) ? `停止 ${fmt(num(e.downtime))}分` : '';
+  const meta = [esc(e.machine), esc(e.operator), time, qty, down].filter(Boolean).join('　') + (spec ? `<br>${spec}` : '');
+  const trLines = isTr ? [['原因', e.cause], ['対処', e.action]].filter(([, v]) => v)
+    .map(([k, v]) => `<div class="note"><b>${k}：</b>${esc(v)}</div>`).join('') : '';
   return `<li class="entry">
     <span class="tag ${e.type}">${TYPE_LABEL[e.type]}</span>
     <div>
-      <div class="title">${esc(title)}${isJob ? `<span class="status ${e.status}">${STATUS_LABEL[e.status] || ''}</span>` : ''}</div>
+      <div class="title">${esc(title)}${isJob ? `<span class="status ${e.status}">${STATUS_LABEL[e.status] || ''}</span>` : ''}${isTr && e.result ? `<span class="result ${e.result}">${RESULT_LABEL[e.result]}</span>` : ''}</div>
       <div class="meta">${meta}</div>
-      ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
+      ${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}${trLines}
     </div>
     <div class="acts">
       <button class="btn small" data-edit="${e.id}">編集</button>
@@ -149,7 +165,7 @@ function renderHistory() {
   const m = $('#f-month').value, mc = $('#f-machine').value, ty = $('#f-type').value, q = $('#f-q').value.trim().toLowerCase();
   const list = state.entries.filter((e) =>
     (!m || e.date.startsWith(m)) && (!mc || e.machine === mc) && (!ty || e.type === ty) &&
-    (!q || [e.job, e.note, e.operator, e.machine].join(' ').toLowerCase().includes(q))
+    (!q || [e.job, e.note, e.cause, e.action, e.operator, e.machine].join(' ').toLowerCase().includes(q))
   ).sort(byDateDesc);
   if (!list.length) { $('#history').innerHTML = '<div class="card empty">該当する記録はありません。</div>'; return; }
   const groups = new Map();
@@ -197,7 +213,63 @@ function renderMachines() {
   $('#jobs').innerHTML = jobProgress().filter((p) => p.status !== 'done').map((p) => `<option value="${esc(p.job)}">`).join('');
 }
 
-function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); }
+function guideItems() {
+  return [...GUIDE, ...state.customTroubles.map((name) => ({ name, custom: true, symptom: '', causes: [], steps: [] }))];
+}
+function pastHTML(list, max = 5) {
+  if (!list.length) return '<p class="muted">まだ記録はありません。トラブルを記録すると、ここに対応が貯まっていきます。</p>';
+  return `<ul class="past">${list.slice(0, max).map((e) => `<li>
+    <div class="meta">${dayLabel(e.date)} ${e.date.slice(0, 4)}年　${esc(e.machine)}${e.operator ? `　${esc(e.operator)}` : ''}${num(e.downtime) ? `　停止 ${fmt(num(e.downtime))}分` : ''}${e.result ? `<span class="result ${e.result}">${RESULT_LABEL[e.result]}</span>` : ''}</div>
+    ${e.note ? `<div>${esc(e.note)}</div>` : ''}
+    ${e.cause ? `<div><b>原因：</b>${esc(e.cause)}</div>` : ''}
+    ${e.action ? `<div><b>対処：</b>${esc(e.action)}</div>` : ''}
+  </li>`).join('')}</ul>${list.length > max ? `<p class="muted">ほか ${list.length - max}件（履歴タブで検索できます）</p>` : ''}`;
+}
+let openGuide = new Set();
+function renderGuide() {
+  const q = $('#g-q').value.trim();
+  const items = guideItems().filter((g) => !q ||
+    [g.name, g.symptom, ...g.causes, ...g.steps, state.guideNotes[g.name] || ''].join(' ').includes(q));
+  $('#guide-list').innerHTML = items.length ? items.map((g) => {
+    const past = pastCases(g.name);
+    return `<details class="card guide-item" data-gname="${esc(g.name)}" ${openGuide.has(g.name) || (q && items.length <= 3) ? 'open' : ''}>
+      <summary><span class="g-name">${esc(g.name)}</span><span class="g-count">${past.length ? `過去 ${past.length}件` : ''}</span></summary>
+      <div class="guide-body">
+        ${g.symptom ? `<p class="symptom">${esc(g.symptom)}</p>` : ''}
+        ${g.causes.length ? `<h4>主な原因</h4><ul>${g.causes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+        ${g.steps.length ? `<h4>確認・対処の順番</h4><ol>${g.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
+        <h4>うちの現場のメモ（機械ごとのコツ・連絡先など）</h4>
+        <textarea rows="3" data-gnote="${esc(g.name)}" placeholder="例：2号機は湿し水の温度が上がりやすい。メーカー窓口 03-xxxx-xxxx">${esc(state.guideNotes[g.name] || '')}</textarea>
+        <h4>この現場での過去の対応</h4>
+        ${pastHTML(past)}
+        <div class="guide-actions">
+          <button type="button" class="btn primary small" data-guide-record="${esc(g.name)}">このトラブルを記録する</button>
+          ${g.custom ? `<button type="button" class="btn ghost small" data-rm-custom="${esc(g.name)}">この項目を削除</button>` : ''}
+        </div>
+      </div>
+    </details>`;
+  }).join('') : '<div class="card empty">該当するトラブルが見つかりません。下の「トラブルを追加」から登録できます。</div>';
+}
+// 記録画面：症状に含まれるトラブルの対処ヒントを表示
+function updateHint() {
+  const box = $('#hint');
+  if (form.type.value !== 'trouble') { box.hidden = true; return; }
+  const text = [form.note.value, form.cause.value, form.action.value].join(' ');
+  const hits = guideItems().filter((g) => text.includes(g.name)).slice(0, 2);
+  if (!hits.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = hits.map((g) => {
+    const past = pastCases(g.name, editingId);
+    const last = past.find((e) => e.action) || past[0];
+    return `<div><h4>${esc(g.name)}：確認・対処の順番</h4>
+      ${g.steps.length ? `<ol>${g.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
+      ${state.guideNotes[g.name] ? `<p class="hint-past"><b>現場メモ：</b>${esc(state.guideNotes[g.name])}</p>` : ''}
+      ${last ? `<p class="hint-past"><b>前回（${dayLabel(last.date)}・${esc(last.machine)}）：</b>${esc(last.action || last.cause || last.note)}</p>` : ''}
+      <button type="button" class="linkbtn" data-guide-open="${esc(g.name)}">原因と過去の対応をすべて見る（${past.length}件）</button></div>`;
+  }).join('<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">');
+}
+
+function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); }
 
 // ---------- フォーム ----------
 const form = $('#entry-form');
@@ -205,10 +277,12 @@ let editingId = null;
 
 function syncType() {
   form.classList.toggle('is-nonjob', form.type.value !== 'job');
+  form.classList.toggle('is-trouble', form.type.value === 'trouble');
   $('.lbl-issue').textContent = form.type.value === 'maint' ? '作業内容（清掃・部品交換・調整など）'
-    : form.type.value === 'trouble' ? '症状・原因・対応' : '気づき・トラブル・対応内容';
-  $('#quick').innerHTML = QUICK[form.type.value].map((q) => `<button type="button" data-quick="${esc(q)}">＋ ${esc(q)}</button>`).join('');
+    : form.type.value === 'trouble' ? '症状（何が起きたか）' : '気づき・トラブル・対応内容';
+  $('#quick').innerHTML = quickFor(form.type.value).map((q) => `<button type="button" data-quick="${esc(q)}">＋ ${esc(q)}</button>`).join('');
   updateCalc();
+  updateHint();
 }
 function updateCalc() {
   const e = { start: form.start.value, end: form.end.value };
@@ -228,7 +302,7 @@ function updateCalc() {
   }
   $('#calc').textContent = parts.join('　');
 }
-form.addEventListener('input', updateCalc);
+form.addEventListener('input', () => { updateCalc(); updateHint(); });
 $$('input[name="type"]').forEach((r) => r.addEventListener('change', syncType));
 form.date.addEventListener('change', renderToday);
 // 既存ジョブを選んだら予定枚数・印刷機を自動入力
@@ -243,10 +317,11 @@ form.job.addEventListener('change', () => {
 });
 
 function resetForm(keep = true) {
-  const keepVals = { date: form.date.value, machine: form.machine.value, operator: form.operator.value };
+  const keepVals = { date: form.date.value, machine: form.machine.value, operator: form.operator.value, type: form.type.value };
   form.reset();
   form.date.value = (keep && keepVals.date) || todayStr();
   if (keep) {
+    form.type.value = keepVals.type;
     if (state.machines.includes(keepVals.machine)) form.machine.value = keepVals.machine;
     form.operator.value = keepVals.operator;
   }
@@ -266,6 +341,8 @@ form.addEventListener('submit', (ev) => {
     ...Object.fromEntries(['job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste']
       .map((k) => [k, f.type === 'job' ? String(f[k] ?? '').trim() : ''])),
     status: f.type === 'job' ? f.status : '', start: f.start, end: f.end, note: f.note.trim(),
+    ...Object.fromEntries(['cause', 'action', 'downtime'].map((k) => [k, f.type === 'trouble' ? String(f[k] ?? '').trim() : ''])),
+    result: f.type === 'trouble' ? f.result : '',
   };
   if (data.type !== 'job' && !data.note) { toast('内容を入力してください'); form.note.focus(); return; }
   if (editingId) {
@@ -284,8 +361,30 @@ document.addEventListener('click', (ev) => {
   const qb = ev.target.closest('[data-quick]');
   if (qb) {
     const v = form.note.value.trim();
-    form.note.value = v ? `${v}、${qb.dataset.quick}` : qb.dataset.quick;
+    if (!v.includes(qb.dataset.quick)) form.note.value = v ? `${v}、${qb.dataset.quick}` : qb.dataset.quick;
+    updateHint();
     form.note.focus();
+    return;
+  }
+  const go = ev.target.closest('[data-guide-open]');
+  if (go) {
+    openGuide.add(go.dataset.guideOpen); $('#g-q').value = '';
+    showTab('guide');
+    $(`[data-gname="${CSS.escape(go.dataset.guideOpen)}"]`)?.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  const gr = ev.target.closest('[data-guide-record]');
+  if (gr) {
+    resetForm(true);
+    form.type.value = 'trouble'; form.note.value = gr.dataset.guideRecord;
+    syncType(); showTab('today');
+    form.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  const rc = ev.target.closest('[data-rm-custom]');
+  if (rc && confirm(`「${rc.dataset.rmCustom}」を一覧から外しますか？（過去の記録とメモは残ります）`)) {
+    state.customTroubles = state.customTroubles.filter((n) => n !== rc.dataset.rmCustom);
+    save(); renderGuide(); syncType();
     return;
   }
   const ed = ev.target.closest('[data-edit]'), del = ev.target.closest('[data-del]'), rm = ev.target.closest('[data-rm-machine]');
@@ -297,6 +396,7 @@ document.addEventListener('click', (ev) => {
     form.type.value = e.type;
     FIELDS.forEach((k) => { form[k].value = e[k] ?? ''; });
     form.status.value = e.status || 'doing';
+    form.result.value = e.result || 'solved';
     $('#form-title').textContent = `記録を編集（${dayLabel(e.date)}）`;
     $('#submit-btn').textContent = '更新する';
     $('#cancel-edit').hidden = false;
@@ -328,6 +428,29 @@ $('#machine-form').addEventListener('submit', (ev) => {
   state.machines.push(name); save(); $('#machine-name').value = ''; renderAll(); toast(`「${name}」を追加しました`);
 });
 
+// 対処法ガイド：開閉の記憶・現場メモの保存・項目追加
+document.addEventListener('toggle', (ev) => {
+  const d = ev.target.closest?.('[data-gname]');
+  if (d) d.open ? openGuide.add(d.dataset.gname) : openGuide.delete(d.dataset.gname);
+}, true);
+document.addEventListener('change', (ev) => {
+  const t = ev.target.closest('[data-gnote]');
+  if (!t) return;
+  const v = t.value.trim();
+  if (v) state.guideNotes[t.dataset.gnote] = v; else delete state.guideNotes[t.dataset.gnote];
+  if (save()) toast('メモを保存しました');
+});
+$('#g-q').addEventListener('input', renderGuide);
+$('#custom-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const name = $('#custom-name').value.trim();
+  if (!name) return;
+  if (troubleNames().includes(name)) { toast('すでにあります'); return; }
+  state.customTroubles.push(name); save();
+  $('#custom-name').value = ''; openGuide.add(name);
+  renderGuide(); syncType(); toast(`「${name}」を追加しました`);
+});
+
 // ---------- タブ ----------
 function showTab(name) {
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
@@ -335,6 +458,7 @@ function showTab(name) {
   try { localStorage.setItem(KEY + '.tab', name); } catch {}
   if (name === 'list') renderHistory();
   if (name === 'summary') renderSummary();
+  if (name === 'guide') renderGuide();
 }
 $$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 ['#f-month', '#f-machine', '#f-type', '#f-q'].forEach((s) => $(s).addEventListener('input', renderHistory));
@@ -348,12 +472,12 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('#export-csv').addEventListener('click', () => {
-  const head = ['日付', '種類', '印刷機', '担当者', 'ジョブ名', '色数', '用紙', '刷版枚数', '予定枚数', '良品', '段取り(分)', '刷り出しヤレ', '本刷りヤレ', 'ヤレ率(%)', '開始', '終了', '稼働(分)', '本刷り速度(枚/時)', '状態', 'メモ'];
+  const head = ['日付', '種類', '印刷機', '担当者', 'ジョブ名', '色数', '用紙', '刷版枚数', '予定枚数', '良品', '段取り(分)', '刷り出しヤレ', '本刷りヤレ', 'ヤレ率(%)', '開始', '終了', '稼働(分)', '本刷り速度(枚/時)', '状態', 'メモ・症状', '原因', '対処', '停止(分)', '結果'];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [...state.entries].sort(byDateAsc).map((e) => [
     e.date, TYPE_LABEL[e.type], e.machine, e.operator, e.job, e.colors, e.paper, e.plates, e.planned, e.good, e.makeready, e.wasteSetup, e.waste,
     e.type === 'job' ? wasteRate(num(e.good), wasteOf(e)).toFixed(1) : '', e.start, e.end, minutes(e) || '',
-    e.type === 'job' && speed(e) ? Math.round(speed(e)) : '', STATUS_LABEL[e.status] || '', e.note,
+    e.type === 'job' && speed(e) ? Math.round(speed(e)) : '', STATUS_LABEL[e.status] || '', e.note, e.cause, e.action, e.downtime, RESULT_LABEL[e.result] || '',
   ].map(q).join(','));
   download(`印刷機ログ_${todayStr()}.csv`, '﻿' + [head.map(q).join(','), ...rows].join('\r\n'), 'text/csv');
 });
@@ -372,6 +496,8 @@ $('#import-json').addEventListener('change', async (ev) => {
     const add = data.entries.filter((e) => e && e.id && e.date && !ids.has(e.id));
     state.entries.push(...add);
     state.machines = [...new Set([...state.machines, ...(data.machines || [])])];
+    state.customTroubles = [...new Set([...state.customTroubles, ...(data.customTroubles || [])])];
+    state.guideNotes = { ...(data.guideNotes || {}), ...state.guideNotes };
     save(); renderAll();
     $('#backup-msg').textContent = `${add.length}件を読み込みました（重複${data.entries.length - add.length}件はスキップ）。`;
   } catch { $('#backup-msg').textContent = 'このファイルは読み込めませんでした。'; }
@@ -391,4 +517,4 @@ renderAll();
 syncType();
 let startTab = 'today';
 try { startTab = localStorage.getItem(KEY + '.tab') || 'today'; } catch {}
-showTab(['today', 'list', 'summary', 'settings'].includes(startTab) ? startTab : 'today');
+showTab(['today', 'list', 'guide', 'summary', 'settings'].includes(startTab) ? startTab : 'today');

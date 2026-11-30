@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>印刷機ログ</title>
-  <meta name="description" content="印刷機の稼働記録・メンテナンス・日々の進捗を記録するノート。データはこの端末のブラウザに保存されます。">
+  <meta name="description" content="オフセット枚葉印刷機（DIAMOND V3000）の稼働記録・メンテナンス・日々の進捗を記録するノート。データはこの端末のブラウザに保存されます。">
   <meta name="theme-color" content="#2f5d8a">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
@@ -16,6 +16,7 @@
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="today" aria-selected="true">記録する</button>
         <button role="tab" data-tab="list">履歴</button>
+        <button role="tab" data-tab="guide">対処法</button>
         <button role="tab" data-tab="summary">集計</button>
         <button role="tab" data-tab="settings">設定</button>
       </nav>
@@ -59,6 +60,17 @@
           </label>
           <div class="span3 quick" id="quick" aria-label="よく使う項目"></div>
           <label class="span3"><span class="lbl-issue">気づき・トラブル・対応内容</span><textarea name="note" rows="3" placeholder="例：墨の濃度調整、見当ズレ修正、ブランケット洗浄 など"></textarea></label>
+          <div id="hint" class="span3 hint" hidden></div>
+          <label class="span3 trouble-only">原因（わかった範囲で）<textarea name="cause" rows="2" placeholder="例：湿し水の電導度が上がっていた"></textarea></label>
+          <label class="span3 trouble-only">対処したこと<textarea name="action" rows="2" placeholder="例：湿し水を交換し、水を少し上げたら直った"></textarea></label>
+          <label class="trouble-only">停止時間（分）<input type="number" name="downtime" min="0" inputmode="numeric"></label>
+          <label class="trouble-only">結果
+            <select name="result">
+              <option value="solved">解決</option>
+              <option value="watch">様子見</option>
+              <option value="open">未解決（要対応）</option>
+            </select>
+          </label>
         </div>
 
         <div class="form-actions">
@@ -100,6 +112,31 @@
       <div id="history"></div>
     </section>
 
+    <!-- 対処法 -->
+    <section id="tab-guide" class="tab-panel" hidden>
+      <div class="card safety">
+        <strong>まず安全に</strong>
+        <ul>
+          <li>点検・清掃・紙の取り除きは、<b>機械を止めてから</b>行う</li>
+          <li>寸動・逆転は周りに声をかけ、胴やローラーに手を近づけない</li>
+          <li>わからない・繰り返すときは無理に動かさず、責任者に連絡する</li>
+        </ul>
+        <p class="muted">ここの内容はオフセット枚葉機の一般的な目安です。DIAMOND V3000 の取扱説明書、メーカー（リョービMHIグラフィックテクノロジー）の指示、社内のルールを優先してください。</p>
+      </div>
+      <div class="card filters">
+        <label class="grow">トラブルを探す<input type="search" id="g-q" placeholder="例：汚れ、ズレ、白抜け、止まる"></label>
+      </div>
+      <div id="guide-list"></div>
+      <section class="card">
+        <h2>トラブルを追加</h2>
+        <p class="muted">一覧にないトラブルを追加できます。追加した項目は記録画面のボタンにも出ます。</p>
+        <form id="custom-form" class="inline-form">
+          <input type="text" id="custom-name" placeholder="例：ローラーの異音" required>
+          <button class="btn primary" type="submit">追加</button>
+        </form>
+      </section>
+    </section>
+
     <!-- 集計 -->
     <section id="tab-summary" class="tab-panel" hidden>
       <div class="card filters">
@@ -123,7 +160,7 @@
         <p class="muted">記録で選べる印刷機の一覧です。号機名や型式を登録してください。</p>
         <ul id="machine-list" class="chips"></ul>
         <form id="machine-form" class="inline-form">
-          <input type="text" id="machine-name" placeholder="例：1号機（菊全4色）" required>
+          <input type="text" id="machine-name" placeholder="例：DIAMOND V3000 2号機" required>
           <button class="btn primary" type="submit">追加</button>
         </form>
       </section>

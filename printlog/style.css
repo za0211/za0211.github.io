@@ -163,3 +163,38 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; }
   color: var(--text); padding: 4px 10px; border-radius: 999px;
 }
 .quick button:hover { border-color: var(--brand); color: var(--brand); }
+
+form:not(.is-trouble) .trouble-only { display: none; }
+.hint { background: var(--brand-soft); border-radius: 10px; padding: 12px 14px; font-size: .9rem; }
+.hint h4 { margin: 0 0 4px; font-size: .9rem; }
+.hint ol { margin: 4px 0 8px; padding-left: 1.4em; }
+.hint .hint-past { font-size: .85rem; color: var(--muted); margin: 4px 0; }
+.hint .hint-past b { color: var(--text); font-weight: 600; }
+.linkbtn { border: 0; background: none; color: var(--brand); font: inherit; font-size: .85rem; cursor: pointer; padding: 0; text-decoration: underline; }
+
+.safety { border-left: 4px solid var(--trouble); }
+.safety ul { margin: 6px 0; padding-left: 1.3em; }
+.safety p { margin: 4px 0 0; font-size: .85rem; }
+
+.guide-item { padding: 0; }
+.guide-item > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.guide-item > summary::-webkit-details-marker { display: none; }
+.guide-item > summary::after { content: "＋"; color: var(--muted); }
+.guide-item[open] > summary::after { content: "－"; }
+.guide-item .g-name { font-weight: 700; }
+.guide-item .g-count { font-size: .8rem; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.guide-body { padding: 0 16px 16px; font-size: .92rem; }
+.guide-body h4 { font-size: .85rem; color: var(--muted); margin: 14px 0 4px; font-weight: 600; }
+.guide-body ul, .guide-body ol { margin: 0; padding-left: 1.4em; }
+.guide-body li { margin: 2px 0; }
+.guide-body .symptom { margin: 0; }
+.guide-body textarea { margin-top: 2px; }
+.past { list-style: none; padding: 0 !important; }
+.past li { border-top: 1px solid var(--line); padding: 8px 0; }
+.past li:first-child { border-top: 0; }
+.past .meta { font-size: .8rem; color: var(--muted); }
+.result { font-size: .75rem; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); margin-left: 6px; font-weight: 500; }
+.result.solved { color: var(--maint); }
+.result.watch { color: var(--warn); }
+.result.open { color: var(--trouble); }
+.guide-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
