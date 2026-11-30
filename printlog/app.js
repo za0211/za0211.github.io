@@ -1,6 +1,7 @@
 // 印刷機ログ（オフセット枚葉印刷機 RMGT DIAMOND V3000 向け）— データはブラウザの localStorage に保存します（サーバー送信なし）
 import { GUIDE } from './guide.js';
 import { MACHINE_SETTINGS } from './machine-settings.js';
+import { MATERIALS, USAGE_SEED, SUPPLIERS } from './materials.js';
 
 const KEY = 'printlog.v1';
 const TYPE_LABEL = { job: '印刷作業', maint: 'メンテナンス', trouble: 'トラブル' };
@@ -31,9 +32,9 @@ let state = load();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && Array.isArray(s.entries)) return { machines: s.machines || [], entries: s.entries, guideNotes: s.guideNotes || {}, customTroubles: s.customTroubles || [] };
+    if (s && Array.isArray(s.entries)) return { machines: s.machines || [], entries: s.entries, guideNotes: s.guideNotes || {}, customTroubles: s.customTroubles || [], usage: s.usage || {} };
   } catch {}
-  return { machines: ['DIAMOND V3000'], entries: [], guideNotes: {}, customTroubles: [] };
+  return { machines: ['DIAMOND V3000'], entries: [], guideNotes: {}, customTroubles: [], usage: {} };
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
@@ -286,7 +287,68 @@ function renderBase() {
     <ul class="chips">${m.menu.items.map((x) => `<li style="padding:4px 12px">${esc(x)}</li>`).join('')}</ul>
   </section>` : '')).join('');
 }
-function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); renderBase(); }
+// ---------- 材料 ----------
+const seedOf = (month) => USAGE_SEED.find((u) => u.month === month);
+function usageOf(month, id) {
+  const local = state.usage[month]?.[id];
+  if (local !== undefined) return local;
+  return seedOf(month)?.counts[id] ?? '';
+}
+function prevMonth(m) {
+  const [y, mo] = m.split('-').map(Number);
+  const d = new Date(y, mo - 2, 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+}
+function renderMaterials() {
+  const m = $('#m-month').value || todayStr().slice(0, 7);
+  const cat = $('#m-cat').value, q = $('#m-q').value.trim(), onlyUsed = $('#m-used').checked;
+  const pm = prevMonth(m);
+  const rows = MATERIALS.filter((it) => (!cat || it.cat === cat) &&
+    (!q || [it.name, it.spec, it.supplier, it.cat].join(' ').includes(q)) &&
+    (!onlyUsed || num(usageOf(m, it.id)) > 0));
+  const used = MATERIALS.filter((it) => num(usageOf(m, it.id)) > 0);
+  const inkKg = ['ink-y', 'ink-m', 'ink-c', 'ink-k'].reduce((a, id) => a + num(usageOf(m, id)), 0);
+  $('#mat-summary').innerHTML = [
+    ['使った材料', used.length, '品目'],
+    ['プロセスインキ（4色）', fmt(inkKg), 'kg'],
+  ].map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('');
+  $('#mat-source').textContent = seedOf(m) ? `※ 入力していない品目は「${seedOf(m).source}」の数を表示しています。` : '';
+  const groups = new Map();
+  rows.forEach((it) => { if (!groups.has(it.cat)) groups.set(it.cat, []); groups.get(it.cat).push(it); });
+  $('#mat-list').innerHTML = groups.size ? [...groups].map(([c, items]) => `<section class="card">
+    <h2>${esc(c)}</h2>
+    <ul class="mat-rows">${items.map((it) => {
+      const v = usageOf(m, it.id), p = usageOf(pm, it.id);
+      const fromSeed = state.usage[m]?.[it.id] === undefined && v !== '';
+      return `<li>
+        <div><div class="title">${esc(it.name)}</div>
+          <div class="meta">${[it.spec, it.unit && `単位：${it.unit}`, it.supplier].filter(Boolean).map(esc).join('・')}${p !== '' ? `　前月 ${esc(p)}` : ''}</div></div>
+        <input type="number" min="0" step="any" inputmode="decimal" data-mat="${it.id}" value="${esc(v)}" aria-label="${esc(it.name)}の使用数"${fromSeed ? ' class="seeded" title="紙の表より"' : ''}>
+      </li>`;
+    }).join('')}</ul></section>`).join('') : '<div class="card empty">該当する材料はありません。</div>';
+}
+document.addEventListener('change', (ev) => {
+  const t = ev.target.closest('[data-mat]');
+  if (!t) return;
+  const m = $('#m-month').value || todayStr().slice(0, 7);
+  state.usage[m] = state.usage[m] || {};
+  state.usage[m][t.dataset.mat] = t.value === '' ? '' : +t.value;
+  t.classList.remove('seeded');
+  if (save()) toast('使用数を保存しました');
+  renderMaterials();
+});
+['#m-month', '#m-cat', '#m-q', '#m-used'].forEach((s) => $(s).addEventListener('input', renderMaterials));
+$('#m-cat').innerHTML += [...new Set(MATERIALS.map((it) => it.cat))].map((c) => `<option>${esc(c)}</option>`).join('');
+$('#m-month').value = USAGE_SEED.at(-1)?.month || todayStr().slice(0, 7);
+$('#mat-legend').textContent = `仕入先の略称：${SUPPLIERS}`;
+$('#mat-csv').addEventListener('click', () => {
+  const m = $('#m-month').value || todayStr().slice(0, 7);
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = MATERIALS.map((it) => [m, it.cat, it.name, it.spec, it.unit, it.supplier, usageOf(m, it.id), usageOf(prevMonth(m), it.id)].map(q).join(','));
+  download(`材料使用数_${m}.csv`, '\uFEFF' + [['月', '分類', '品名', '仕様・用途', '単位', '仕入先', '使用数', '前月'].map(q).join(','), ...rows].join('\r\n'), 'text/csv');
+});
+
+function renderAll() { renderMachines(); renderToday(); renderHistory(); renderSummary(); renderGuide(); renderBase(); renderMaterials(); }
 
 // ---------- フォーム ----------
 const form = $('#entry-form');
@@ -476,6 +538,7 @@ function showTab(name) {
   if (name === 'list') renderHistory();
   if (name === 'summary') renderSummary();
   if (name === 'guide') renderGuide();
+  if (name === 'mat') renderMaterials();
 }
 $$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 ['#f-month', '#f-machine', '#f-type', '#f-q'].forEach((s) => $(s).addEventListener('input', renderHistory));
@@ -515,6 +578,7 @@ $('#import-json').addEventListener('change', async (ev) => {
     state.machines = [...new Set([...state.machines, ...(data.machines || [])])];
     state.customTroubles = [...new Set([...state.customTroubles, ...(data.customTroubles || [])])];
     state.guideNotes = { ...(data.guideNotes || {}), ...state.guideNotes };
+    for (const [mo, c] of Object.entries(data.usage || {})) state.usage[mo] = { ...c, ...(state.usage[mo] || {}) };
     save(); renderAll();
     $('#backup-msg').textContent = `${add.length}件を読み込みました（重複${data.entries.length - add.length}件はスキップ）。`;
   } catch { $('#backup-msg').textContent = 'このファイルは読み込めませんでした。'; }
@@ -534,4 +598,4 @@ renderAll();
 syncType();
 let startTab = 'today';
 try { startTab = localStorage.getItem(KEY + '.tab') || 'today'; } catch {}
-showTab(['today', 'list', 'guide', 'base', 'summary', 'settings'].includes(startTab) ? startTab : 'today');
+showTab(['today', 'list', 'guide', 'base', 'mat', 'summary', 'settings'].includes(startTab) ? startTab : 'today');

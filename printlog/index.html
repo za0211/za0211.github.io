@@ -18,6 +18,7 @@
         <button role="tab" data-tab="list">履歴</button>
         <button role="tab" data-tab="guide">対処法</button>
         <button role="tab" data-tab="base">基本設定</button>
+        <button role="tab" data-tab="mat">材料</button>
         <button role="tab" data-tab="summary">集計</button>
         <button role="tab" data-tab="settings">設定</button>
       </nav>
@@ -145,6 +146,23 @@
         <p class="muted">操作パネルの基本の設定値です。調子が悪いときは、まず今の値がここから変わっていないかを見比べてください。「要確認」の項目名は写真のアイコンから推測したものです。</p>
       </div>
       <div id="base-list"></div>
+    </section>
+
+    <!-- 材料 -->
+    <section id="tab-mat" class="tab-panel" hidden>
+      <div class="card filters">
+        <label>月<input type="month" id="m-month"></label>
+        <label>分類<select id="m-cat"><option value="">すべて</option></select></label>
+        <label class="grow">品名で探す<input type="search" id="m-q" placeholder="例：ブラン、フィルター、パウダー"></label>
+        <label class="check"><input type="checkbox" id="m-used"> 使った材料だけ</label>
+      </div>
+      <div id="mat-summary" class="stats"></div>
+      <p id="mat-source" class="muted" style="margin:-6px 0 12px;font-size:.85rem"></p>
+      <div id="mat-list"></div>
+      <section class="card">
+        <div class="btn-row"><button class="btn" id="mat-csv">この月の使用数をCSVで書き出す</button></div>
+        <p class="muted" style="font-size:.8rem;margin:10px 0 0" id="mat-legend"></p>
+      </section>
     </section>
 
     <!-- 集計 -->
