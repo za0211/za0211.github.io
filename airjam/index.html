@@ -6,10 +6,7 @@
 <title>AIR JAM 2026</title>
 <style>
   html, body { margin: 0; height: 100%; background: #377bef; overflow: hidden; }
-  canvas {
-    display: block; width: 100vw; height: 100vh;
-    image-rendering: pixelated; image-rendering: crisp-edges;
-  }
+  canvas { display: block; width: 100vw; height: 100vh; }
 </style>
 </head>
 <body>
@@ -17,10 +14,10 @@
 <script>
 (() => {
   // ---- 設定 ----------------------------------------------------------
-  const BASE_H = 224;                 // ファミコン相当の縦解像度
-  const SPEED = { sky: 2, stadium: 6, shops: 16 };   // px/秒（ゆっくり）
-  const RISE_TIME = 1.0;              // 店がせり上がる時間（秒）
-  const RISE_STEP = 4;                // せり上がりのカクカク幅（px）
+  const BASE_H = 224;                 // ファミコン相当の縦解像度（ドットの大きさの基準）
+  const SPEED = { sky: 2, shops: 16 };  // ドット/秒（ゆっくり）
+  const STADIUM_PAN = 70;             // スタジアムが端まで動き切るまでの秒数
+  const RISE_TIME = 1.2;              // 店がせり上がる時間（秒）
   const SKY_COLOR = '#377bef';
   const DIRT_COLOR = '#c7a87b';
 
@@ -32,105 +29,103 @@
                            ['stall14', 218], ['stall15', 270], ['stall16', 328], ['stall17', 461]] },
   ];
   const GROUP_GAP = 16;
+  const GROUND_Y = 208;               // 地面の上端（BASE_H 基準）
 
   // ---- 画像読み込み --------------------------------------------------
   const names = ['sky', 'stadium', 'ground'];
   GROUPS.forEach(g => g.stalls.forEach(([n]) => names.push(n)));
   const img = {};
-  Promise.all(names.map(n => new Promise((res, rej) => {
+  const ready = Promise.all(names.map(n => new Promise((res, rej) => {
     const i = new Image();
     i.onload = () => { img[n] = i; res(); };
     i.onerror = rej;
-    i.src = 'img/' + n + '.png';
-  }))).then(start);
+    i.src = (window.IMGDATA && IMGDATA[n]) || ('img/' + n + '.png');
+  })));
 
   // ---- キャンバス ----------------------------------------------------
+  // 実際の画面解像度で描き、ドット絵は拡大（にじませない）して描く。
+  // 位置は小数のまま扱うので、ゆっくりでもカクつかずに動く。
   const cv = document.getElementById('c');
   const ctx = cv.getContext('2d');
-  let W = 256, H = BASE_H, dy = 0;
+  let W = 256, H = BASE_H, dy = 0, k = 1;
   function resize() {
-    const ar = innerWidth / innerHeight;
-    if (ar >= 256 / BASE_H) { H = BASE_H; W = Math.round(BASE_H * ar); }
-    else { W = 256; H = Math.round(256 / ar); }        // 縦長画面は上に空を足す
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(innerWidth * dpr);
+    cv.height = Math.round(innerHeight * dpr);
+    const ar = cv.width / cv.height;
+    if (ar >= 256 / BASE_H) { H = BASE_H; W = BASE_H * ar; }
+    else { W = 256; H = 256 / ar; }          // 縦長画面は上に空を足す
     dy = H - BASE_H;
-    cv.width = W; cv.height = H;
-    ctx.imageSmoothingEnabled = false;
+    k = cv.height / H;
   }
   addEventListener('resize', resize);
   resize();
 
   // ---- シーン --------------------------------------------------------
-  const GROUND_Y = 208;               // 地面の上端（BASE_H 基準）
-  let stalls = [], loopLen = 0;
+  const stalls = [];
+  let loopLen = 0;
+  const mod = (a, m) => ((a % m) + m) % m;
+  const easeOutBack = p => { const c = 1.4; return 1 + (c + 1) * (p - 1) ** 3 + c * (p - 1) ** 2; };
+  const easeInOut = p => p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
 
-  function start() {
+  function setup() {
     let x = 0;
     GROUPS.forEach(g => {
-      g.stalls.forEach(([n, ox]) => stalls.push({ im: img[n], wx: x + ox, t: -1, shown: false }));
+      g.stalls.forEach(([n, ox]) => stalls.push({ im: img[n], wx: x + ox, t: -1 }));
       x += g.width + GROUP_GAP;
     });
     loopLen = x;
-    requestAnimationFrame(loop);
   }
 
-  let time = 0, last = 0;
-  // 最初は店が画面右外にある状態から始める
-  let camShops = -W, camStad = 0, camSky = 0;
-
-  const mod = (a, m) => ((a % m) + m) % m;
-
-  function drawTiled(im, cam, y, gap = 0) {
-    const span = im.width + gap;
-    let x = -mod(Math.round(cam), span);
-    for (; x < W; x += span) ctx.drawImage(im, x, y);
+  function drawTiled(im, cam, y) {
+    const span = im.width;
+    for (let x = -mod(cam, span); x < W; x += span) ctx.drawImage(im, x, y);
   }
 
-  function loop(now) {
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
-    last = now; time += dt;
-    camSky += SPEED.sky * dt;
-    camStad += SPEED.stadium * dt;
-    camShops += SPEED.shops * dt;
+  // time: 経過秒
+  function render(time) {
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.imageSmoothingEnabled = false;
 
     // 空
     ctx.fillStyle = SKY_COLOR;
     ctx.fillRect(0, 0, W, H);
-    drawTiled(img.sky, camSky, dy);
+    drawTiled(img.sky, time * SPEED.sky, dy);
 
-    // スタジアム（地面の少し下まで埋めて、店の奥に見える）
+    // スタジアム：1つだけ。左端から右端までゆっくり見渡して止まる
     const st = img.stadium;
-    drawTiled(st, camStad, dy + GROUND_Y + 4 - st.height, 120);
+    const range = Math.max(0, st.width - W);
+    const pan = easeInOut(Math.min(1, time / STADIUM_PAN));
+    const stX = st.width > W ? -range * pan : (W - st.width) / 2;
+    ctx.drawImage(st, stX, dy + GROUND_Y + 4 - st.height);
 
-    // 店
-    const cam = Math.round(camShops);
+    // 店（最初は画面の右外から）
+    const cam = time * SPEED.shops - W;
     for (const s of stalls) {
       const w = s.im.width, h = s.im.height;
-      // 画面上の位置（ループ）
       let sx = mod(s.wx - cam, loopLen);
       if (sx > W + 40) sx -= loopLen;
-      if (sx + w < 0 || sx > W) { if (sx + w < 0) { s.t = -1; } continue; }
+      if (sx + w < 0) { s.t = -1; continue; }
+      if (sx > W) continue;
 
-      // 画面右から少し入ったらせり上がり開始
-      // （右端付近で入ってきた店だけ。起動直後に左側へ急に出ないように）
+      // 右端から入ってきたらせり上がり開始
       if (s.t < 0 && sx + w * 0.35 < W && sx > W - w - 24 && cam + W >= s.wx) s.t = time;
-      const p = s.t < 0 ? 0 : Math.min(1, (time - s.t) / RISE_TIME);
-      let off = Math.ceil(((1 - p) * h) / RISE_STEP) * RISE_STEP;
-      // 出きった瞬間に1段だけはねる
-      if (p >= 1 && time - s.t - RISE_TIME < 0.12) off = -2;
-      if (off >= h) continue;
-
-      const top = dy + GROUND_Y - h + off;
-      const visH = h - Math.max(0, off);
-      ctx.drawImage(s.im, 0, 0, w, visH, sx, top, w, visH);
+      if (s.t < 0) continue;
+      const p = Math.min(1, (time - s.t) / RISE_TIME);
+      const off = (1 - easeOutBack(p)) * h;     // 少し行き過ぎて戻る
+      const visH = Math.min(h, h - off);
+      if (visH <= 0) continue;
+      ctx.drawImage(s.im, 0, 0, w, visH, sx, dy + GROUND_Y - h + off, w, visH);
 
       // せり上がり中の土ぼこり
-      if (p > 0 && p < 1) {
-        ctx.fillStyle = '#e8d4ae';
-        const k = Math.floor(time * 12) % 2;
+      if (p < 0.8) {
+        const a = 1 - p / 0.8;
+        ctx.fillStyle = `rgba(240,222,186,${a})`;
         for (let i = 0; i < 4; i++) {
-          const ox = i * 3 + k * 2;
-          ctx.fillRect(sx - 3 - ox, dy + GROUND_Y - 2 - (i % 2) * 2, 2, 2);
-          ctx.fillRect(sx + w + 1 + ox, dy + GROUND_Y - 2 - ((i + 1) % 2) * 2, 2, 2);
+          const ox = i * 3 + p * 10;
+          const oy = Math.sin(p * 6 + i) * 2 + 2;
+          ctx.fillRect(sx - 3 - ox, dy + GROUND_Y - 2 - oy, 2, 2);
+          ctx.fillRect(sx + w + 1 + ox, dy + GROUND_Y - 2 - oy, 2, 2);
         }
       }
     }
@@ -139,9 +134,20 @@
     ctx.fillStyle = DIRT_COLOR;
     ctx.fillRect(0, dy + GROUND_Y, W, BASE_H - GROUND_Y);
     drawTiled(img.ground, cam, dy + GROUND_Y);
-
-    requestAnimationFrame(loop);
   }
+
+  ready.then(() => {
+    setup();
+    // 録画用: ?manual のときは window.renderAt(秒) で1コマずつ描く
+    if (location.search.includes('manual')) { window.renderAt = render; window.sceneReady = true; return; }
+    let t0 = null;
+    const loop = now => {
+      if (t0 === null) t0 = now;
+      render((now - t0) / 1000);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
 })();
 </script>
 </body>
