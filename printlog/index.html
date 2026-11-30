@@ -40,9 +40,14 @@
           <label>印刷機<select name="machine" required></select></label>
           <label>担当者<input type="text" name="operator" list="operators" placeholder="任意"></label>
           <label class="span2 job-only">ジョブ名・品名<input type="text" name="job" list="jobs" placeholder="例：〇〇社 チラシ A4 両面"></label>
+          <label class="job-only">色数（表/裏）<input type="text" name="colors" list="color-opts" placeholder="例：4/4"></label>
+          <label class="span2 job-only">用紙（銘柄・斤量・寸法）<input type="text" name="paper" list="papers" placeholder="例：コート 90kg 菊半"></label>
+          <label class="job-only">刷版枚数<input type="number" name="plates" min="0" inputmode="numeric" placeholder="版替え含む"></label>
           <label class="job-only">予定枚数（ジョブ全体）<input type="number" name="planned" min="0" inputmode="numeric" placeholder="例：10000"></label>
           <label class="job-only">本日の印刷枚数（良品）<input type="number" name="good" min="0" inputmode="numeric"></label>
-          <label class="job-only">ヤレ（損紙）<input type="number" name="waste" min="0" inputmode="numeric"></label>
+          <label class="job-only">段取り時間（分）<input type="number" name="makeready" min="0" inputmode="numeric" placeholder="版付け〜色合わせ"></label>
+          <label class="job-only">刷り出しヤレ<input type="number" name="wasteSetup" min="0" inputmode="numeric" placeholder="色・見当合わせ"></label>
+          <label class="job-only">本刷りヤレ<input type="number" name="waste" min="0" inputmode="numeric" placeholder="本機中の損紙"></label>
           <label>開始<input type="time" name="start"></label>
           <label>終了<input type="time" name="end"></label>
           <label class="job-only">状態
@@ -52,7 +57,8 @@
               <option value="hold">保留・中断</option>
             </select>
           </label>
-          <label class="span3"><span class="lbl-issue">気づき・トラブル・対応内容</span><textarea name="note" rows="3" placeholder="例：版胴の汚れ清掃、インキ濃度調整、紙詰まり2回 など"></textarea></label>
+          <div class="span3 quick" id="quick" aria-label="よく使う項目"></div>
+          <label class="span3"><span class="lbl-issue">気づき・トラブル・対応内容</span><textarea name="note" rows="3" placeholder="例：墨の濃度調整、見当ズレ修正、ブランケット洗浄 など"></textarea></label>
         </div>
 
         <div class="form-actions">
@@ -117,7 +123,7 @@
         <p class="muted">記録で選べる印刷機の一覧です。号機名や型式を登録してください。</p>
         <ul id="machine-list" class="chips"></ul>
         <form id="machine-form" class="inline-form">
-          <input type="text" id="machine-name" placeholder="例：1号機 / ハイデル SM52" required>
+          <input type="text" id="machine-name" placeholder="例：1号機（菊全4色）" required>
           <button class="btn primary" type="submit">追加</button>
         </form>
       </section>
@@ -136,6 +142,10 @@
 
   <datalist id="operators"></datalist>
   <datalist id="jobs"></datalist>
+  <datalist id="papers"></datalist>
+  <datalist id="color-opts">
+    <option value="1/0"><option value="1/1"><option value="2/0"><option value="2/2"><option value="4/0"><option value="4/1"><option value="4/4"><option value="5/0"><option value="5/5">
+  </datalist>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

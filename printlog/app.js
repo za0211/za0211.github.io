@@ -1,8 +1,15 @@
-// 印刷機ログ — データはブラウザの localStorage に保存します（サーバー送信なし）
+// 印刷機ログ（オフセット印刷機向け）— データはブラウザの localStorage に保存します（サーバー送信なし）
 const KEY = 'printlog.v1';
 const TYPE_LABEL = { job: '印刷作業', maint: 'メンテナンス', trouble: 'トラブル' };
 const STATUS_LABEL = { doing: '進行中', done: '完了', hold: '保留・中断' };
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
+// よく使う項目（タップでメモ欄に追記）
+const QUICK = {
+  job: ['色合わせ', '見当調整', '濃度調整', '版替え', '刷版リメイク', '色校正立会い'],
+  maint: ['ブランケット洗浄', 'ローラー洗浄', '圧胴清掃', '湿し水交換', '湿し水pH・電導度確認', 'インキ壺清掃', 'グリスアップ・給油', 'ブランケット交換', 'ローラー交換・ニップ調整', 'パウダー補充', '給紙・排紙部清掃'],
+  trouble: ['見当ズレ', '色ムラ', '地汚れ', '裏移り', 'ダブリ', 'ヒッキー', 'ピンホール', '版飛び', '水負け・乳化', '紙詰まり', '二枚差し', 'シワ・折れ', '機械停止'],
+};
+const FIELDS = ['date', 'machine', 'operator', 'job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste', 'start', 'end', 'note'];
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -38,6 +45,13 @@ function minutes(e) {
 }
 const hm = (m) => (m ? `${Math.floor(m / 60)}時間${pad(m % 60)}分` : '—');
 const wasteRate = (good, waste) => (good + waste ? (waste / (good + waste)) * 100 : 0);
+const wasteOf = (e) => num(e.waste) + num(e.wasteSetup);
+// 本刷り速度（枚/時）＝ 良品＋本刷りヤレ ÷（稼働時間 − 段取り時間）
+function speed(e) {
+  const run = minutes(e) - num(e.makeready);
+  const sheets = num(e.good) + num(e.waste);
+  return run > 0 && sheets ? (sheets / run) * 60 : 0;
+}
 function dayLabel(d) {
   const dt = new Date(d + 'T00:00:00');
   return `${dt.getMonth() + 1}/${dt.getDate()}（${WD[dt.getDay()]}）`;
@@ -45,9 +59,18 @@ function dayLabel(d) {
 function totals(list) {
   const jobs = list.filter((e) => e.type === 'job');
   const good = jobs.reduce((a, e) => a + num(e.good), 0);
-  const waste = jobs.reduce((a, e) => a + num(e.waste), 0);
+  const waste = jobs.reduce((a, e) => a + wasteOf(e), 0);
+  const wasteSetup = jobs.reduce((a, e) => a + num(e.wasteSetup), 0);
   const mins = list.reduce((a, e) => a + minutes(e), 0);
-  return { good, waste, mins, rate: wasteRate(good, waste), trouble: list.filter((e) => e.type === 'trouble').length, count: list.length };
+  const makeready = jobs.reduce((a, e) => a + num(e.makeready), 0);
+  const plates = jobs.reduce((a, e) => a + num(e.plates), 0);
+  const runMins = jobs.reduce((a, e) => a + Math.max(0, minutes(e) - num(e.makeready)), 0);
+  const runSheets = jobs.filter((e) => minutes(e)).reduce((a, e) => a + num(e.good) + num(e.waste), 0);
+  return {
+    good, waste, wasteSetup, mins, makeready, plates, rate: wasteRate(good, waste),
+    speed: runMins ? (runSheets / runMins) * 60 : 0,
+    trouble: list.filter((e) => e.type === 'trouble').length, count: list.length,
+  };
 }
 // ジョブ名ごとの累計（予定枚数は最新の入力値を採用）
 function jobProgress() {
@@ -55,8 +78,10 @@ function jobProgress() {
   [...state.entries].filter((e) => e.type === 'job' && e.job).sort(byDateAsc).forEach((e) => {
     const k = e.job.trim();
     const p = map.get(k) || { job: k, good: 0, waste: 0, planned: 0, status: 'doing', last: '', machine: '', days: new Set() };
-    p.good += num(e.good); p.waste += num(e.waste);
+    p.good += num(e.good); p.waste += wasteOf(e);
     if (num(e.planned)) p.planned = num(e.planned);
+    if (e.colors) p.colors = e.colors;
+    if (e.paper) p.paper = e.paper;
     p.status = e.status || 'doing'; p.last = e.date; p.machine = e.machine; p.days.add(e.date);
     map.set(k, p);
   });
@@ -71,6 +96,8 @@ function statCards(t) {
     ['印刷枚数（良品）', fmt(t.good), '枚'],
     ['ヤレ', fmt(t.waste), `枚 / ${t.rate.toFixed(1)}%`],
     ['稼働時間', t.mins ? `${Math.floor(t.mins / 60)}<small>時間</small>${t.mins % 60}` : '0', '分'],
+    ['段取り', t.makeready, `分 / 刷版 ${fmt(t.plates)}枚`],
+    ['本刷り速度', fmt(t.speed), '枚/時'],
     ['トラブル', t.trouble, '件'],
   ].map(([k, v, u]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('');
 }
@@ -78,8 +105,11 @@ function entryHTML(e) {
   const isJob = e.type === 'job';
   const title = isJob ? (e.job || '（ジョブ名なし）') : TYPE_LABEL[e.type];
   const time = e.start || e.end ? `${e.start || '?'}〜${e.end || '?'}（${hm(minutes(e))}）` : '';
-  const qty = isJob && (e.good || e.waste) ? `良品 ${fmt(num(e.good))}枚・ヤレ ${fmt(num(e.waste))}枚` : '';
-  const meta = [esc(e.machine), esc(e.operator), time, qty].filter(Boolean).join('　');
+  const qty = isJob && (e.good || wasteOf(e))
+    ? `良品 ${fmt(num(e.good))}枚・ヤレ ${fmt(wasteOf(e))}枚${num(e.wasteSetup) ? `（刷り出し ${fmt(num(e.wasteSetup))}）` : ''}` : '';
+  const spec = isJob ? [e.colors && `${esc(e.colors)}色`, esc(e.paper), num(e.plates) && `刷版 ${fmt(num(e.plates))}枚`,
+    num(e.makeready) && `段取り ${num(e.makeready)}分`, speed(e) && `${fmt(speed(e))}枚/時`].filter(Boolean).join('・') : '';
+  const meta = [esc(e.machine), esc(e.operator), time, qty].filter(Boolean).join('　') + (spec ? `<br>${spec}` : '');
   return `<li class="entry">
     <span class="tag ${e.type}">${TYPE_LABEL[e.type]}</span>
     <div>
@@ -104,12 +134,13 @@ function renderToday() {
   const active = jobProgress().filter((p) => p.status !== 'done').sort((a, b) => b.last.localeCompare(a.last));
   $('#progress-list').innerHTML = active.length ? active.map((p) => {
     const pct = p.planned ? Math.min(100, (p.good / p.planned) * 100) : 0;
+    const spec = [p.colors && `${esc(p.colors)}色`, esc(p.paper)].filter(Boolean).join('・');
     const right = p.planned ? `${fmt(p.good)} / ${fmt(p.planned)}枚（${pct.toFixed(0)}%）` : `${fmt(p.good)}枚（予定枚数未入力）`;
     const remain = p.planned && p.planned > p.good ? `　残り ${fmt(p.planned - p.good)}枚` : '';
     return `<div class="prog">
       <div class="top"><span class="name">${esc(p.job)}<span class="status ${p.status}">${STATUS_LABEL[p.status]}</span></span><span>${right}</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="meta muted" style="font-size:.8rem">${esc(p.machine)}　作業 ${p.days.size}日・最終 ${dayLabel(p.last)}${remain}</div>
+      <div class="meta muted" style="font-size:.8rem">${esc(p.machine)}${spec ? `　${spec}` : ''}　作業 ${p.days.size}日・最終 ${dayLabel(p.last)}${remain}</div>
     </div>`;
   }).join('') : '<p class="empty">進行中のジョブはありません。</p>';
 }
@@ -146,9 +177,9 @@ function renderSummary() {
   const machines = [...new Set([...state.machines, ...list.map((e) => e.machine)])];
   const rows = machines.map((mc) => [mc, totals(list.filter((e) => e.machine === mc)), list.filter((e) => e.machine === mc && e.type === 'maint').length])
     .filter(([, t]) => t.count);
-  $('#machine-table').innerHTML = `<thead><tr><th>印刷機</th><th>良品</th><th>ヤレ</th><th>ヤレ率</th><th>稼働時間</th><th>メンテ</th><th>トラブル</th></tr></thead><tbody>${
-    rows.length ? rows.map(([mc, t, mt]) => `<tr><td>${esc(mc)}</td><td>${fmt(t.good)}</td><td>${fmt(t.waste)}</td><td>${t.rate.toFixed(1)}%</td><td>${hm(t.mins)}</td><td>${mt}</td><td>${t.trouble}</td></tr>`).join('')
-      : '<tr><td colspan="7" class="empty">この月の記録はありません。</td></tr>'}</tbody>`;
+  $('#machine-table').innerHTML = `<thead><tr><th>印刷機</th><th>良品</th><th>ヤレ</th><th>ヤレ率</th><th>稼働時間</th><th>段取り</th><th>刷版</th><th>本刷り速度</th><th>メンテ</th><th>トラブル</th></tr></thead><tbody>${
+    rows.length ? rows.map(([mc, t, mt]) => `<tr><td>${esc(mc)}</td><td>${fmt(t.good)}</td><td>${fmt(t.waste)}</td><td>${t.rate.toFixed(1)}%</td><td>${hm(t.mins)}</td><td>${hm(t.makeready)}</td><td>${fmt(t.plates)}</td><td>${t.speed ? fmt(t.speed) + '枚/時' : '—'}</td><td>${mt}</td><td>${t.trouble}</td></tr>`).join('')
+      : '<tr><td colspan="10" class="empty">この月の記録はありません。</td></tr>'}</tbody>`;
 }
 
 function renderMachines() {
@@ -162,6 +193,7 @@ function renderMachines() {
   fm.value = fcur;
   const uniq = (k) => [...new Set(state.entries.map((e) => e[k]).filter(Boolean))];
   $('#operators').innerHTML = uniq('operator').map((v) => `<option value="${esc(v)}">`).join('');
+  $('#papers').innerHTML = uniq('paper').map((v) => `<option value="${esc(v)}">`).join('');
   $('#jobs').innerHTML = jobProgress().filter((p) => p.status !== 'done').map((p) => `<option value="${esc(p.job)}">`).join('');
 }
 
@@ -175,6 +207,7 @@ function syncType() {
   form.classList.toggle('is-nonjob', form.type.value !== 'job');
   $('.lbl-issue').textContent = form.type.value === 'maint' ? '作業内容（清掃・部品交換・調整など）'
     : form.type.value === 'trouble' ? '症状・原因・対応' : '気づき・トラブル・対応内容';
+  $('#quick').innerHTML = QUICK[form.type.value].map((q) => `<button type="button" data-quick="${esc(q)}">＋ ${esc(q)}</button>`).join('');
   updateCalc();
 }
 function updateCalc() {
@@ -182,8 +215,10 @@ function updateCalc() {
   const parts = [];
   if (minutes(e)) parts.push(`稼働 ${hm(minutes(e))}`);
   if (form.type.value === 'job') {
-    const g = num(form.good.value), w = num(form.waste.value);
+    const g = num(form.good.value), w = num(form.waste.value) + num(form.wasteSetup.value);
     if (g + w) parts.push(`ヤレ率 ${wasteRate(g, w).toFixed(1)}%`);
+    const sp = speed({ start: form.start.value, end: form.end.value, makeready: form.makeready.value, good: form.good.value, waste: form.waste.value });
+    if (sp) parts.push(`本刷り ${fmt(sp)}枚/時`);
     const p = jobProgress().find((x) => x.job === form.job.value.trim());
     if (p) {
       const prev = p.good - (editingId ? num(state.entries.find((x) => x.id === editingId)?.good) : 0);
@@ -199,7 +234,11 @@ form.date.addEventListener('change', renderToday);
 // 既存ジョブを選んだら予定枚数・印刷機を自動入力
 form.job.addEventListener('change', () => {
   const p = jobProgress().find((x) => x.job === form.job.value.trim());
-  if (p) { if (!form.planned.value && p.planned) form.planned.value = p.planned; if (state.machines.includes(p.machine)) form.machine.value = p.machine; }
+  if (p) {
+    if (!form.planned.value && p.planned) form.planned.value = p.planned;
+    if (!form.colors.value && p.colors) form.colors.value = p.colors;
+    if (!form.paper.value && p.paper) form.paper.value = p.paper;
+    if (state.machines.includes(p.machine)) form.machine.value = p.machine; }
   updateCalc();
 });
 
@@ -224,8 +263,8 @@ form.addEventListener('submit', (ev) => {
   const f = Object.fromEntries(new FormData(form));
   const data = {
     type: f.type, date: f.date, machine: f.machine, operator: f.operator.trim(),
-    job: f.type === 'job' ? f.job.trim() : '', planned: f.type === 'job' ? f.planned : '',
-    good: f.type === 'job' ? f.good : '', waste: f.type === 'job' ? f.waste : '',
+    ...Object.fromEntries(['job', 'colors', 'paper', 'plates', 'planned', 'good', 'makeready', 'wasteSetup', 'waste']
+      .map((k) => [k, f.type === 'job' ? String(f[k] ?? '').trim() : ''])),
     status: f.type === 'job' ? f.status : '', start: f.start, end: f.end, note: f.note.trim(),
   };
   if (data.type !== 'job' && !data.note) { toast('内容を入力してください'); form.note.focus(); return; }
@@ -242,6 +281,13 @@ form.addEventListener('submit', (ev) => {
 $('#cancel-edit').addEventListener('click', () => resetForm(true));
 
 document.addEventListener('click', (ev) => {
+  const qb = ev.target.closest('[data-quick]');
+  if (qb) {
+    const v = form.note.value.trim();
+    form.note.value = v ? `${v}、${qb.dataset.quick}` : qb.dataset.quick;
+    form.note.focus();
+    return;
+  }
   const ed = ev.target.closest('[data-edit]'), del = ev.target.closest('[data-del]'), rm = ev.target.closest('[data-rm-machine]');
   if (ed) {
     const e = state.entries.find((x) => x.id === ed.dataset.edit);
@@ -249,7 +295,7 @@ document.addEventListener('click', (ev) => {
     if (!state.machines.includes(e.machine)) { state.machines.push(e.machine); save(); renderMachines(); }
     editingId = e.id;
     form.type.value = e.type;
-    ['date', 'machine', 'operator', 'job', 'planned', 'good', 'waste', 'start', 'end', 'note'].forEach((k) => { form[k].value = e[k] ?? ''; });
+    FIELDS.forEach((k) => { form[k].value = e[k] ?? ''; });
     form.status.value = e.status || 'doing';
     $('#form-title').textContent = `記録を編集（${dayLabel(e.date)}）`;
     $('#submit-btn').textContent = '更新する';
@@ -302,11 +348,12 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('#export-csv').addEventListener('click', () => {
-  const head = ['日付', '種類', '印刷機', '担当者', 'ジョブ名', '予定枚数', '良品', 'ヤレ', 'ヤレ率(%)', '開始', '終了', '稼働(分)', '状態', 'メモ'];
+  const head = ['日付', '種類', '印刷機', '担当者', 'ジョブ名', '色数', '用紙', '刷版枚数', '予定枚数', '良品', '段取り(分)', '刷り出しヤレ', '本刷りヤレ', 'ヤレ率(%)', '開始', '終了', '稼働(分)', '本刷り速度(枚/時)', '状態', 'メモ'];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [...state.entries].sort(byDateAsc).map((e) => [
-    e.date, TYPE_LABEL[e.type], e.machine, e.operator, e.job, e.planned, e.good, e.waste,
-    e.type === 'job' ? wasteRate(num(e.good), num(e.waste)).toFixed(1) : '', e.start, e.end, minutes(e) || '', STATUS_LABEL[e.status] || '', e.note,
+    e.date, TYPE_LABEL[e.type], e.machine, e.operator, e.job, e.colors, e.paper, e.plates, e.planned, e.good, e.makeready, e.wasteSetup, e.waste,
+    e.type === 'job' ? wasteRate(num(e.good), wasteOf(e)).toFixed(1) : '', e.start, e.end, minutes(e) || '',
+    e.type === 'job' && speed(e) ? Math.round(speed(e)) : '', STATUS_LABEL[e.status] || '', e.note,
   ].map(q).join(','));
   download(`印刷機ログ_${todayStr()}.csv`, '﻿' + [head.map(q).join(','), ...rows].join('\r\n'), 'text/csv');
 });
