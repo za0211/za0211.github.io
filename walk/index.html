@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Walk</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: sans-serif; background: #8fd3ff; overflow: hidden; }
+  .stage { position: relative; height: 100vh; }
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 22vh; background: #5cb85c; border-top: 8px solid #3e8e41; }
+  .walker {
+    position: absolute;
+    width: calc(var(--w) * var(--s));
+    height: calc(var(--h) * var(--s));
+    background-image: url(walk.png);
+    background-repeat: no-repeat;
+    background-size: calc(var(--w) * 3 * var(--s)) calc(var(--h) * 3 * var(--s));
+    image-rendering: pixelated;
+    cursor: pointer;
+  }
+  .walker.flip { transform: scaleX(-1); }
+  .controls { position: absolute; top: 12px; left: 12px; background: rgba(255,255,255,.85); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+  .controls label { display: block; margin: 4px 0; }
+  button { font-size: 14px; padding: 4px 12px; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="ground"></div>
+  <div class="controls">
+    <label>速さ <input type="range" id="speed" min="0.2" max="3" step="0.1" value="1"></label>
+    <button id="toggle">一時停止</button>
+    <div>キャラをクリックすると向きが変わります</div>
+  </div>
+</div>
+<script>
+  // walk.png: 3列(キャラ) × 3行(コマ)。1コマ 210×332px
+  const FW = 210, FH = 332;
+  const CYCLE = [0, 1, 2, 1];      // コマの再生順
+  const FRAME_MS = 140;            // 1コマの表示時間
+  const PX_PER_FRAME = 22;         // 1コマで進む距離(表示サイズ基準)
+
+  const stage = document.getElementById('stage');
+  const speedInput = document.getElementById('speed');
+  const toggleBtn = document.getElementById('toggle');
+
+  const scale = () => Math.max(0.35, Math.min(0.6, window.innerHeight / 1400));
+
+  const walkers = [0, 1, 2].map(col => {
+    const el = document.createElement('div');
+    el.className = 'walker';
+    el.style.setProperty('--w', FW + 'px');
+    el.style.setProperty('--h', FH + 'px');
+    stage.appendChild(el);
+    const w = { el, col, x: col * 260 + 40, dir: 1, step: col, t: 0 };
+    el.addEventListener('click', () => { w.dir *= -1; });
+    return w;
+  });
+
+  let running = true, last = performance.now();
+  toggleBtn.addEventListener('click', () => {
+    running = !running;
+    toggleBtn.textContent = running ? '一時停止' : '再生';
+    last = performance.now();
+  });
+
+  function render() {
+    const s = scale();
+    const fw = FW * s, fh = FH * s;
+    const groundTop = window.innerHeight * 0.78;
+    walkers.forEach((w, i) => {
+      const row = CYCLE[w.step % CYCLE.length];
+      w.el.style.setProperty('--s', s);
+      w.el.style.backgroundPosition = `${-w.col * fw}px ${-row * fh}px`;
+      w.el.style.left = w.x + 'px';
+      w.el.style.top = (groundTop - fh + 6 + i * 14) + 'px';
+      w.el.style.zIndex = 1 + i;
+      w.el.classList.toggle('flip', w.dir < 0);
+    });
+  }
+
+  function tick(now) {
+    const dt = now - last; last = now;
+    if (running) {
+      const speed = parseFloat(speedInput.value);
+      const s = scale();
+      const fw = FW * s;
+      walkers.forEach(w => {
+        w.t += dt * speed;
+        while (w.t >= FRAME_MS) {
+          w.t -= FRAME_MS;
+          w.step++;
+        }
+        w.x += w.dir * (PX_PER_FRAME * s / 0.5) * (dt * speed / FRAME_MS);
+        // 画面端でループ
+        if (w.dir > 0 && w.x > window.innerWidth) w.x = -fw;
+        if (w.dir < 0 && w.x < -fw) w.x = window.innerWidth;
+      });
+    }
+    render();
+    requestAnimationFrame(tick);
+  }
+  render();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>
